@@ -29,7 +29,8 @@ export const FIELD_CONSTRAINTS: Record<UserInputKey, FieldConstraint> = {
   insurancePct: { min: 0, max: 5, step: 0.05 },
   condoFeesPerMonth: { min: 0, max: undefined, step: 50 },
   downPaymentPercentage: { min: 5, max: 100, step: 5 },
-  annualMortgageInterestRate: { min: -10, max: 20, step: 0.25 },
+  annualMortgageInterestRate: { min: 0, max: 20, step: 0.25 },
+  renewalMortgageRate: { min: 0, max: 20, step: 0.25 },
   amortization: { min: 5, max: 30, step: 5 },
   holdingPeriod: { min: 1, max: 30, step: 1 },
   investmentReturnRate: {
@@ -50,6 +51,15 @@ export const FIELD_CONSTRAINTS: Record<UserInputKey, FieldConstraint> = {
   dividendYieldSigma: { min: 0, max: 5, step: 0.1 },
 };
 
+/** Whole years only: the engine steps a year at a time and reports results by year. */
+export const INTEGER_FIELDS: UserInputKey[] = ["holdingPeriod", "amortization"];
+
+const MORTGAGE_FIELDS: UserInputKey[] = [
+  "annualMortgageInterestRate",
+  "renewalMortgageRate",
+  "amortization",
+];
+
 function isEmpty(value: unknown): boolean {
   return (
     value === "" ||
@@ -67,7 +77,7 @@ export function validateUserInput(input: UserInput): FieldErrors {
     UserInputKey,
     FieldConstraint,
   ][]) {
-    if (mortgageDisabled && (field === "annualMortgageInterestRate" || field === "amortization")) {
+    if (mortgageDisabled && MORTGAGE_FIELDS.includes(field)) {
       continue;
     }
 
@@ -88,6 +98,11 @@ export function validateUserInput(input: UserInput): FieldErrors {
       } else {
         errors[field] = `Must be at most ${max}`;
       }
+      continue;
+    }
+
+    if (INTEGER_FIELDS.includes(field) && !Number.isInteger(value)) {
+      errors[field] = "Must be a whole number of years";
     }
   }
 

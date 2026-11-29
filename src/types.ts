@@ -40,8 +40,11 @@ export interface MonteCarloYear {
   ownerP25: number;
   ownerMedian: number;
   ownerP75: number;
+  /** Quartiles over simulations of renter − owner net worth (positive = renting ahead). */
+  gapP25: number;
   /** Median over simulations of renter − owner net worth (positive = renting ahead). */
   medianGap: number;
+  gapP75: number;
   renterWinPct: number;
 }
 

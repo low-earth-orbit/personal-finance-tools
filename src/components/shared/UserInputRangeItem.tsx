@@ -61,7 +61,9 @@ export default function UserInputRangeItem({
         }}
         disabled={disabled}
         aria-label={
-          expanded ? `Reset uncertainty range for ${label}` : `Add uncertainty range for ${label}`
+          expanded
+            ? `Reset uncertainty range for ${label}`
+            : `Edit uncertainty range for ${label}, currently ±${fmt(2 * sigmaNum)}%`
         }
         aria-expanded={expanded}
         leftSection={
@@ -73,7 +75,8 @@ export default function UserInputRangeItem({
         }
         styles={{ root: { minHeight: 24 }, section: { marginInlineEnd: 4 } }}
       >
-        {expanded ? "Reset" : "Range"}
+        {/* Collapsed still simulates the range in effect, so show it rather than "add one". */}
+        {expanded ? "Reset" : `${fmt(2 * sigmaNum)}%`}
       </Button>
     </Group>
   );

@@ -6,11 +6,19 @@ import {
 } from "./projection";
 import { RETURN_PRESETS } from "./presets";
 import type { RetirementBand, RetirementInput, RetirementResult } from "./types";
-import { investmentAnnualVolPct } from "../monteCarlo";
 import { realArithmeticFromNominalGeometric } from "../returns";
 import { mulberry32, standardNormal } from "../rng";
 
 export const NUM_SIMULATIONS = 1000;
+
+/**
+ * Annual return volatility (%) derived from the expected return: a higher expected return implies
+ * more equity exposure, which implies more year-to-year risk. Modelled as an exponential curve.
+ * Rent-vs-buy uses `volatilityForReturn` (the stock/bond CMA) instead.
+ */
+export function investmentAnnualVolPct(nominalReturnPct: number): number {
+  return 1.92 * Math.exp(0.271 * nominalReturnPct);
+}
 
 // Fixed seed so identical inputs always produce identical bands: no jitter
 // between renders, and smooth motion when a single input is nudged (the

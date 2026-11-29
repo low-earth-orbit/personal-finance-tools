@@ -124,4 +124,38 @@ describe("rent-vs-buy Summary", () => {
     rerender(<Summary data={[point(1, 0.9, 5000)]} holdingPeriod={1} />);
     expect(container.querySelector("[data-testid='verdict-icon'] svg")).not.toBeNull();
   });
+
+  it("states the gap in future dollars and restates it in today's", () => {
+    render(<Summary data={[point(1, 0.7, 10210)]} holdingPeriod={1} />);
+    expect(
+      screen.getByText(/ahead by \$10,210 in year-1 dollars \(about \$10,000 in today's dollars\)/),
+    ).toBeInTheDocument();
+  });
+
+  it("gives the middle half of the gap, across or on one side of zero", () => {
+    const across = { ...point(1, 0.6, 20000), gapP25: -15000, gapP75: 90000 };
+    const { rerender } = render(<Summary data={[across]} holdingPeriod={1} />);
+    expect(
+      screen.getByText(/runs from buying ahead by \$15,000 to renting ahead by \$90,000/),
+    ).toBeInTheDocument();
+
+    const buying = { ...point(1, 0.1, -50000), gapP25: -80000, gapP75: -20000 };
+    rerender(<Summary data={[buying]} holdingPeriod={1} />);
+    expect(screen.getByText(/runs from buying ahead by \$20,000 to \$80,000/)).toBeInTheDocument();
+  });
+
+  it("says who invests the year-1 difference in housing cost", () => {
+    const data = [point(1, 0.7, 1000)];
+    const { rerender } = render(
+      <Summary data={data} holdingPeriod={1} monthlyCosts={{ owner: 6010, rent: 3500 }} />,
+    );
+    expect(
+      screen.getByText(
+        /owning costs \$6,010\/mo and renting \$3,500\/mo, so the renter invests the \$2,510\/mo difference/,
+      ),
+    ).toBeInTheDocument();
+
+    rerender(<Summary data={data} holdingPeriod={1} monthlyCosts={{ owner: 1500, rent: 3500 }} />);
+    expect(screen.getByText(/so the owner invests the \$2,000\/mo difference/)).toBeInTheDocument();
+  });
 });

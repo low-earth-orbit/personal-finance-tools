@@ -22,16 +22,8 @@ function percentile(sorted: number[], p: number): number {
 const MORTGAGE_TERM_YEARS = 5;
 export const SIMULATION_HORIZON_YEARS = 30;
 
-// Annual return volatility derived from the expected return: a higher expected
-// return implies more equity exposure, which implies more year-to-year risk.
-// Modelled as a exponential function. Rent-vs-buy uses volatilityForReturn (the
-// stock/bond CMA) instead; the retirement tool still uses this curve.
-export function investmentAnnualVolPct(nominalReturnPct: number): number {
-  return 1.92 * Math.exp(0.271 * nominalReturnPct);
-}
-
 // Realized year-to-year volatility of each asset class — empirical properties
-// of the world, not user beliefs. User-facing sigmas in presets.js capture
+// of the world, not user beliefs. User-facing sigmas in presets.ts capture
 // uncertainty about the long-run mean; these capture noise around that mean.
 const ANNUAL_VOL = {
   inflation: 1.0, // hidden common factor σ (couples housing/rent/cost/rate)
@@ -48,12 +40,29 @@ const INFLATION_BETA = {
   mortgageRate: 0.5,
 };
 
+/**
+ * Loadings of the long-run nominal regime (one factor drawn per simulation) on each long-run
+ * mean. Nominal home prices, rents, owner costs and mortgage rates share most of their long-run
+ * driver (inflation and income growth), so their means move together across simulations rather
+ * than independently. Each mean is `base + σ·(ρ·common + √(1 − ρ²)·own)`, which keeps the user's
+ * σ for every input and gives pairwise correlations of ρᵢ·ρⱼ: home–rent 0.56, rent–owner cost
+ * 0.64, home–renewal rate 0.35. Judgment, not a fit. The investment return and yield stay
+ * independent: the comparison is about housing, and coupling the renter's return would add a
+ * second assumption.
+ */
+const LONG_RUN_LOADING = {
+  homePrice: 0.7,
+  rent: 0.8,
+  ownerCost: 0.8,
+  mortgageRate: 0.5,
+};
+
 interface Scenario {
   homePriceGrowthMean: number;
   investmentReturnMean: number;
   rentIncreaseMean: number;
   ownerCostGrowthMean: number;
-  /** Long-run mean that renewals are drawn around; the first term uses `mortgageRateNow`. */
+  /** Long-run mean that renewals are drawn around (`renewalMortgageRate` ± σ). */
   mortgageRateMean: number;
   /** Today's rate, known when the mortgage is signed: fixed for the first term. */
   mortgageRateNow: number;
@@ -85,17 +94,24 @@ interface PathYear {
 }
 
 function drawScenario(userInput: UserInput, normalRandom: Normal): Scenario {
+  const common = normalRandom();
+  // One input's draw: its own shock blended with the shared regime, unit variance either way.
+  const correlated = (loading: number) =>
+    loading * common + Math.sqrt(1 - loading * loading) * normalRandom();
   return {
     homePriceGrowthMean:
-      userInput.homePriceGrowthRate + normalRandom() * userInput.homePriceGrowthSigma,
+      userInput.homePriceGrowthRate +
+      correlated(LONG_RUN_LOADING.homePrice) * userInput.homePriceGrowthSigma,
     investmentReturnMean:
       userInput.investmentReturnRate + normalRandom() * userInput.investmentReturnSigma,
-    rentIncreaseMean: userInput.rentIncreaseRate + normalRandom() * userInput.rentIncreaseSigma,
+    rentIncreaseMean:
+      userInput.rentIncreaseRate + correlated(LONG_RUN_LOADING.rent) * userInput.rentIncreaseSigma,
     ownerCostGrowthMean:
       (userInput.ownerCostGrowthRate ?? 3) +
-      normalRandom() * (userInput.ownerCostGrowthSigma ?? 0.75),
+      correlated(LONG_RUN_LOADING.ownerCost) * (userInput.ownerCostGrowthSigma ?? 0.75),
     mortgageRateMean:
-      userInput.annualMortgageInterestRate + normalRandom() * userInput.mortgageRateSigma,
+      (userInput.renewalMortgageRate ?? userInput.annualMortgageInterestRate) +
+      correlated(LONG_RUN_LOADING.mortgageRate) * userInput.mortgageRateSigma,
     mortgageRateNow: userInput.annualMortgageInterestRate,
     // From the entered return, not the drawn mean: being wrong about the long-run return
     // doesn't change how risky the portfolio is year to year.
@@ -325,18 +341,41 @@ function simulatePath(
   return results;
 }
 
-export function runMonteCarlo(userInput: UserInput, numSimulations: number): MonteCarloYear[] {
+/** One simulation's market: its long-run means and the year-by-year draws around them. */
+export interface MarketDraw {
+  scenario: Scenario;
+  annual: AnnualRates[];
+  mortgageRates: number[];
+}
+
+/**
+ * The seeded market draws for `numSims` simulations over the full horizon. They depend on the
+ * growth, return, rate and sigma inputs but not on rent, price or costs, so the headline run and
+ * the break-even solve can share one set.
+ */
+export function drawMarket(userInput: UserInput, numSims: number): MarketDraw[] {
+  const rand = mulberry32(SEED);
+  const normalRandom = () => standardNormal(rand);
+  return Array.from({ length: numSims }, () => {
+    const scenario = drawScenario(userInput, normalRandom);
+    const { annual, mortgageRates } = drawPath(scenario, SIMULATION_HORIZON_YEARS, normalRandom);
+    return { scenario, annual, mortgageRates };
+  });
+}
+
+export function runMonteCarlo(
+  userInput: UserInput,
+  numSimulations: number,
+  draws: MarketDraw[] = drawMarket(userInput, numSimulations),
+): MonteCarloYear[] {
   const horizon = SIMULATION_HORIZON_YEARS;
   const renterByYear: number[][] = Array.from({ length: horizon }, () => []);
   const ownerByYear: number[][] = Array.from({ length: horizon }, () => []);
   const gapByYear: number[][] = Array.from({ length: horizon }, () => []);
   const renterWinsByYear: number[] = Array.from({ length: horizon }, () => 0);
-  const rand = mulberry32(SEED);
-  const normalRandom = () => standardNormal(rand);
 
   for (let sim = 0; sim < numSimulations; sim++) {
-    const scenario = drawScenario(userInput, normalRandom);
-    const { annual, mortgageRates } = drawPath(scenario, horizon, normalRandom);
+    const { scenario, annual, mortgageRates } = draws[sim];
     const path = simulatePath(userInput, annual, mortgageRates, scenario);
     for (let y = 0; y < horizon; y++) {
       renterByYear[y].push(path[y].renterNetWorth);
@@ -362,7 +401,9 @@ export function runMonteCarlo(userInput: UserInput, numSimulations: number): Mon
       ownerP25: percentile(ownerVals, 0.25),
       ownerMedian: percentile(ownerVals, 0.5),
       ownerP75: percentile(ownerVals, 0.75),
+      gapP25: percentile(gaps, 0.25),
       medianGap: percentile(gaps, 0.5),
+      gapP75: percentile(gaps, 0.75),
       renterWinPct: renterWinsByYear[i] / numSimulations,
     };
   });
@@ -380,19 +421,21 @@ export function maxPriceForDownPayment(downPct: number): number {
  * Solve for the monthly rent and the purchase price at which the median renter − owner gap at
  * the sale year is zero. The market draws don't depend on rent or price, so one set of seeded
  * paths is reused for every bisection step. They are the same paths as
- * `runMonteCarlo(userInput, numSims)` (same seed, full-horizon draws, truncated to the sale
- * year), so the solver's gap at the current inputs equals the headline's median gap and the
- * tie can't point the wrong way.
+ * `runMonteCarlo(userInput, numSims)` (same `drawMarket` draws, truncated to the sale year), so
+ * the solver's gap at the current inputs equals the headline's median gap and the tie can't
+ * point the wrong way. Pass the headline's `draws` to skip drawing them again.
  */
-export function findBreakEven(userInput: UserInput, numSims: number): BreakEven {
+export function findBreakEven(
+  userInput: UserInput,
+  numSims: number,
+  fullDraws: MarketDraw[] = drawMarket(userInput, numSims),
+): BreakEven {
   const year = Math.min(Math.max(1, Math.round(userInput.holdingPeriod)), SIMULATION_HORIZON_YEARS);
-  const rand = mulberry32(SEED);
-  const normalRandom = () => standardNormal(rand);
-  const draws = Array.from({ length: numSims }, () => {
-    const scenario = drawScenario(userInput, normalRandom);
-    const { annual, mortgageRates } = drawPath(scenario, SIMULATION_HORIZON_YEARS, normalRandom);
-    return { scenario, annual: annual.slice(0, year), mortgageRates: mortgageRates.slice(0, year) };
-  });
+  const draws = fullDraws.slice(0, numSims).map(({ scenario, annual, mortgageRates }) => ({
+    scenario,
+    annual: annual.slice(0, year),
+    mortgageRates: mortgageRates.slice(0, year),
+  }));
   const gaps = new Array<number>(numSims);
   const medianGap = (input: UserInput): number => {
     for (let i = 0; i < numSims; i++) {

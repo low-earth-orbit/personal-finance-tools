@@ -30,7 +30,7 @@ const PERTURBED_FIELDS: UserInputKey[] = [
   "rentIncreaseRate",
   "homePriceGrowthRate",
   "ownerCostGrowthRate",
-  "annualMortgageInterestRate",
+  "renewalMortgageRate",
   "investmentReturnRate",
   "dividendYield",
 ];
@@ -53,7 +53,12 @@ const Main = () => {
   });
   const [expandedFields, setExpandedFieldsState] = useState<UserInputKey[]>(() => {
     const loaded = loadExpandedFields();
-    if (loaded) return loaded;
+    // The mortgage rate's range moved to the renewal rate, which is what it varies.
+    if (loaded) {
+      return loaded.map((f) =>
+        f === ("annualMortgageInterestRate" as UserInputKey) ? "renewalMortgageRate" : f,
+      );
+    }
     const legacy = consumeLegacyAdvanced();
     if (legacy) {
       saveExpandedFields(PERTURBED_FIELDS);

@@ -51,3 +51,15 @@ describe("migrateInput", () => {
     expect(migrateInput(DEFAULTS)).toEqual(DEFAULTS);
   });
 });
+
+describe("renewal rate", () => {
+  it("centres renewals on the saved first-term rate when the scenario predates the input", () => {
+    const old: Record<string, unknown> = { ...DEFAULTS, annualMortgageInterestRate: 3.9 };
+    delete old.renewalMortgageRate;
+    expect(migrateInput(old).renewalMortgageRate).toBe(3.9);
+  });
+
+  it("leaves a saved renewal rate alone", () => {
+    expect(migrateInput({ ...DEFAULTS, renewalMortgageRate: 5 }).renewalMortgageRate).toBe(5);
+  });
+});

@@ -188,7 +188,7 @@ export default function UserInputForm({
               <UserInputFormItem
                 id="propertyTaxRate"
                 label="Property tax"
-                labelHelperText={`Your annual property tax, in dollars or as a % of today's home value: typically 0.5–1.5%, lower in the big metros.`}
+                labelHelperText={`Your annual property tax, in dollars or as a % of today's home value: typically 0.5–1.5%, lower in the big metros. If you enter dollars, the model keeps the same share of the price, so the amount scales when you change the purchase price.`}
                 value={userInput.propertyTaxRate}
                 onChange={bind("propertyTaxRate")}
                 error={errors.propertyTaxRate}
@@ -216,7 +216,7 @@ export default function UserInputForm({
               <UserInputFormItem
                 id="maintPct"
                 label="Maintenance"
-                labelHelperText={`Yearly repairs and replacements (roof, furnace, appliances), in dollars or as a % of today's home value: about 1% for a house and 0.5% for a condo unit, less where land is expensive. Excludes condo fees and insurance.`}
+                labelHelperText={`Yearly repairs and replacements (roof, furnace, appliances), in dollars or as a % of today's home value: about 1% for a house and 0.5% for a condo unit, less where land is expensive. Excludes condo fees and insurance. If you enter dollars, the model keeps the same share of the price, so the amount scales when you change the purchase price.`}
                 value={userInput.maintPct}
                 onChange={bind("maintPct")}
                 error={errors.maintPct}
@@ -231,7 +231,7 @@ export default function UserInputForm({
               <UserInputFormItem
                 id="insurancePct"
                 label="Home insurance"
-                labelHelperText={`Your yearly home insurance premium minus the tenant insurance you'd pay as a renter, in dollars or as a % of today's home value.`}
+                labelHelperText={`Your yearly home insurance premium minus the tenant insurance you'd pay as a renter, in dollars or as a % of today's home value. If you enter dollars, the model keeps the same share of the price, so the amount scales when you change the purchase price.`}
                 value={userInput.insurancePct}
                 onChange={bind("insurancePct")}
                 error={errors.insurancePct}
@@ -258,6 +258,7 @@ export default function UserInputForm({
                 onChange={bind("holdingPeriod")}
                 error={errors.holdingPeriod}
                 suffix=" Years"
+                allowDecimal={false}
                 {...c("holdingPeriod")}
               />
             </Stack>
@@ -293,13 +294,25 @@ export default function UserInputForm({
                   onChange={bind("amortization")}
                   error={errors.amortization}
                   suffix=" Years"
+                  allowDecimal={false}
                   disabled={userInput.downPaymentPercentage === 100}
                   {...c("amortization")}
                 />
-                {perturbed("annualMortgageInterestRate", "mortgageRateSigma", {
-                  label: "Mortgage rate",
+                <UserInputFormItem
+                  id="annualMortgageInterestRate"
+                  label="Mortgage rate"
+                  labelHelperText="Your rate for the first 5-year term, known when you sign: it is fixed for years 1–5."
+                  value={userInput.annualMortgageInterestRate}
+                  onChange={bind("annualMortgageInterestRate")}
+                  error={errors.annualMortgageInterestRate}
+                  suffix="%"
+                  disabled={userInput.downPaymentPercentage === 100}
+                  {...c("annualMortgageInterestRate")}
+                />
+                {perturbed("renewalMortgageRate", "mortgageRateSigma", {
+                  label: "Renewal rate",
                   helperText:
-                    "Your rate for the first 5-year term. Renewals vary around it. The default reflects the Bank of Canada's neutral policy rate (2.75%) plus a typical lender spread (1.75%).",
+                    "The long-run rate that renewals at years 5, 10, 15 … are drawn around. Set it apart from the first-term rate if today's rate is unusually low or high. The default reflects the Bank of Canada's neutral policy rate (2.75%) plus a typical lender spread (1.75%).",
                   disabled: userInput.downPaymentPercentage === 100,
                 })}
               </Stack>

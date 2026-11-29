@@ -87,3 +87,37 @@ export function calculateOpeningMortgageBalance(
   const loan = calculateMortgagePrincipal(initialHomePrice, downPaymentPercentage);
   return loan * (1 + mortgageInsurancePremiumRate(downPaymentPercentage, amortization));
 }
+
+/**
+ * Monthly housing cost in year 1 for each side, as the engine sees it: the owner's mortgage
+ * payment (premium included) plus property tax, maintenance, insurance and condo fees, against
+ * the rent. Whoever pays less invests the difference.
+ */
+export function firstYearMonthlyCosts(input: {
+  initialHomePrice: number;
+  downPaymentPercentage: number;
+  amortization: number;
+  annualMortgageInterestRate: number;
+  propertyTaxRate: number;
+  maintPct: number;
+  insurancePct: number;
+  condoFeesPerMonth: number;
+  monthlyRent: number;
+}): { owner: number; rent: number } {
+  const balance = calculateOpeningMortgageBalance(
+    input.initialHomePrice,
+    input.downPaymentPercentage,
+    input.amortization,
+  );
+  const mortgage = calculateMonthlyMortgagePayment(
+    balance,
+    input.annualMortgageInterestRate,
+    input.amortization,
+  );
+  const pctOfPrice =
+    Math.max(0, input.propertyTaxRate) +
+    Math.max(0, input.maintPct) +
+    Math.max(0, input.insurancePct);
+  const upkeep = (input.initialHomePrice * pctOfPrice) / 100 / 12 + (input.condoFeesPerMonth ?? 0);
+  return { owner: mortgage + upkeep, rent: input.monthlyRent };
+}

@@ -44,3 +44,32 @@ describe("mortgage validation", () => {
     );
   });
 });
+
+describe("whole-year and rate fields", () => {
+  test("rejects a fractional holding period or amortization", () => {
+    expect(validateUserInput({ ...DEFAULTS, holdingPeriod: 12.5 }).holdingPeriod).toBe(
+      "Must be a whole number of years",
+    );
+    expect(validateUserInput({ ...DEFAULTS, amortization: 22.5 }).amortization).toBeTruthy();
+    expect(validateUserInput({ ...DEFAULTS, holdingPeriod: 12 }).holdingPeriod).toBeUndefined();
+  });
+
+  test("rejects negative mortgage rates, which the engine can't use", () => {
+    expect(
+      validateUserInput({ ...DEFAULTS, annualMortgageInterestRate: -1 }).annualMortgageInterestRate,
+    ).toBeTruthy();
+    expect(validateUserInput({ ...DEFAULTS, renewalMortgageRate: -1 }).renewalMortgageRate).toBe(
+      "Must be between 0 and 20",
+    );
+  });
+
+  test("ignores the mortgage fields when buying with cash", () => {
+    const cash = {
+      ...DEFAULTS,
+      downPaymentPercentage: 100,
+      renewalMortgageRate: "" as unknown as number,
+      amortization: 22.5,
+    };
+    expect(validateUserInput(cash)).toEqual({});
+  });
+});

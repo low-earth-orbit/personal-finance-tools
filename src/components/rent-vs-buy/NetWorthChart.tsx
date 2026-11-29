@@ -14,7 +14,8 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { SIMULATION_HORIZON_YEARS } from "@/utils/monteCarlo";
-import { formatCAD, formatCADCompact } from "@/utils/format";
+import { formatCAD, formatCADCompact, formatCADDecimal } from "@/utils/format";
+import { firstYearMonthlyCosts } from "@/utils/math";
 import { CHART_AXIS, generateTicks, niceTicks } from "@/utils/charts";
 import { Eyebrow, Figure, FigureStrip } from "@/components/shared/Figures";
 import JumpToResult from "@/components/shared/JumpToResult";
@@ -28,6 +29,14 @@ import type {
 
 const NUM_SIMULATIONS = 10000;
 
+/**
+ * Inflation used only to restate a future-dollar figure in today's dollars, the same 2.1% the
+ * other tools assume. The engine itself works in future (nominal) dollars.
+ */
+const DISPLAY_INFLATION_PCT = 2.1;
+const todaysDollars = (amount: number, year: number) =>
+  amount / (1 + DISPLAY_INFLATION_PCT / 100) ** year;
+
 interface ChartPoint {
   year: number;
   renterP25: number;
@@ -40,7 +49,9 @@ interface ChartPoint {
   ownerP75: number;
   ownerBandBase: number;
   ownerBandWidth: number;
+  gapP25: number;
   medianGap: number;
+  gapP75: number;
   renterWinPct: number;
 }
 
@@ -48,7 +59,8 @@ const INPUT_LABELS = {
   monthlyRent: "Monthly rent ($)",
   initialHomePrice: "Home price ($)",
   downPaymentPercentage: "Down payment (%)",
-  annualMortgageInterestRate: "Mortgage rate (%/yr)",
+  annualMortgageInterestRate: "Mortgage rate, first term (%/yr)",
+  renewalMortgageRate: "Renewal rate (%/yr)",
   amortization: "Amortization (years)",
   holdingPeriod: "Holding period (years)",
   rentIncreaseRate: "Rent increase rate (%/yr)",
@@ -69,7 +81,7 @@ const INPUT_LABELS = {
   investmentReturnSigma: "Investment return sigma",
   rentIncreaseSigma: "Rent increase sigma",
   ownerCostGrowthSigma: "Owner cost growth sigma",
-  mortgageRateSigma: "Mortgage rate sigma",
+  mortgageRateSigma: "Renewal rate sigma",
   dividendYieldSigma: "Dividend yield sigma",
 };
 
@@ -113,7 +125,7 @@ function ChartTooltip({ payload }: { payload?: { payload: ChartPoint }[] }) {
 
 /**
  * When buying takes the lead, read relative to the sale year. The lead can change hands more
- * than once (e.g. buying pulls ahead, then building aging lets renting back in front), so a
+ * than once (e.g. buying pulls ahead, then rising owner costs let renting back in front), so a
  * plain "first year buying leads" can contradict the headline.
  */
 function breakEvenText(data: ChartPoint[], saleYear: number): string {
@@ -151,6 +163,31 @@ function buyingLeadYear(data: ChartPoint[], saleYear: number): number | null {
   return data.slice(saleIdx + 1).find(buyLeads)?.year ?? null;
 }
 
+/** One end of the gap range, from the renter's side: positive is renting ahead. */
+function gapSide(gap: number): string {
+  return `${gap >= 0 ? "renting" : "buying"} ahead by ${formatCAD(Math.abs(gap))}`;
+}
+
+/** "In the middle half of simulations, the result runs from … to …" (the gap's 25–75% range). */
+function gapRangeText(p25: number | undefined, p75: number | undefined): string | null {
+  if (p25 == null || p75 == null) return null;
+  const range =
+    p25 >= 0 || p75 < 0
+      ? // Both ends on one side: "renting ahead by $20,000 to $260,000", smaller first.
+        `${p25 >= 0 ? "renting" : "buying"} ahead by ${formatCAD(Math.min(Math.abs(p25), Math.abs(p75)))} to ${formatCAD(Math.max(Math.abs(p25), Math.abs(p75)))}`
+      : `${gapSide(p25)} to ${gapSide(p75)}`;
+  return `In the middle half of simulations, the result runs from ${range}.`;
+}
+
+/** Who invests the year-1 difference in housing cost, and how much. */
+function monthlyCostText({ owner, rent }: { owner: number; rent: number }): string {
+  const costs = `In year 1, owning costs ${formatCAD(owner)}/mo and renting ${formatCAD(rent)}/mo`;
+  const diff = Math.abs(owner - rent);
+  if (diff < 1) return `${costs}, so neither side has a difference to invest.`;
+  const saver = owner > rent ? "renter" : "owner";
+  return `${costs}, so the ${saver} invests the ${formatCAD(diff)}/mo difference. The result assumes that happens every month.`;
+}
+
 /** "Tie at a rent of $X/mo or a price of $Y" — the inputs that make it a 50/50 call. */
 function breakEvenInputsText(be: BreakEven): string | null {
   const parts: string[] = [];
@@ -172,11 +209,14 @@ export function Summary({
   data,
   holdingPeriod,
   breakEven = null,
+  monthlyCosts = null,
 }: {
   data: ChartPoint[];
   holdingPeriod: number;
   /** Tie-point inputs for the same request as `data`; null while they are computing. */
   breakEven?: BreakEven | null;
+  /** Year-1 monthly housing cost of each side, for the inputs `data` was computed from. */
+  monthlyCosts?: { owner: number; rent: number } | null;
 }) {
   const decision = data.find((d) => d.year === holdingPeriod) ?? data[data.length - 1];
 
@@ -198,11 +238,13 @@ export function Summary({
 
   const sims = `${winner} comes out ahead in ${winnerPct}% of simulations at sale (year ${holdingPeriod}).`;
   // The median of the per-simulation gap has the same sign as the majority winner.
-  const gap = `In the median simulation, ${winner.toLowerCase()} is ahead by ${formatCAD(Math.abs(decision.medianGap))}.`;
+  const gapAmount = Math.abs(decision.medianGap);
+  const gap = `In the median simulation, ${winner.toLowerCase()} is ahead by ${formatCAD(gapAmount)} in year-${decision.year} dollars (about ${formatCAD(todaysDollars(gapAmount, decision.year))} in today's dollars).`;
+  const gapRange = gapRangeText(decision.gapP25, decision.gapP75);
   const breakEvenLine = breakEvenText(data, decision.year);
   const breakEvenInput = breakEven ? breakEvenInputsText(breakEven) : null;
   const close = winnerPct < 60 ? " Small changes in your assumptions could flip the outcome." : "";
-  const body = `${sims} ${gap} ${breakEvenLine}${close}`;
+  const body = [sims, gap, gapRange, breakEvenLine].filter(Boolean).join(" ") + close;
 
   const leadYear = buyingLeadYear(data, decision.year);
   const verdictColor = renterFavored ? "var(--pf-accent)" : "var(--pf-ink)";
@@ -228,6 +270,11 @@ export function Summary({
       <Text lh={1.6} maw="46rem">
         {body}
       </Text>
+      {monthlyCosts && (
+        <Text size="sm" c="dimmed" maw="46rem">
+          {monthlyCostText(monthlyCosts)}
+        </Text>
+      )}
       {breakEven === null ? (
         // The tie line arrives ~1 s after the chart. Wrap a typical-length sentence in a skeleton
         // (its text is hidden) so it wraps at this container's width and reserves the height the
@@ -252,7 +299,7 @@ export function Summary({
         <Figure
           label="Median gap"
           value={formatCAD(Math.abs(decision.medianGap))}
-          note={`${winner.toLowerCase()} ahead at year ${decision.year}`}
+          note={`${winner.toLowerCase()} ahead, year-${decision.year} dollars`}
         />
         <Figure
           label="Buying leads from"
@@ -266,23 +313,37 @@ export function Summary({
   );
 }
 
-export default function NetWorthChart({ userInput }: { userInput: UserInput }) {
+/** A worker result together with the inputs it was computed for. */
+interface Shown {
+  requestId: number;
+  input: UserInput;
+  data: MonteCarloYear[];
+}
+
+export default function NetWorthChart({
+  userInput,
+  stale = false,
+}: {
+  userInput: UserInput;
+  /** The live inputs are invalid and `userInput` is the last valid set: show it dimmed. */
+  stale?: boolean;
+}) {
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
-  const [mcData, setMcData] = useState<MonteCarloYear[] | null>(null);
-  const [breakEven, setBreakEven] = useState<BreakEven | null>(null);
+  const requestInputRef = useRef<UserInput | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [tie, setTie] = useState<{ requestId: number; breakEven: BreakEven } | null>(null);
   const [debouncedInput] = useDebouncedValue(userInput, 300);
 
   useEffect(() => {
     workerRef.current = new Worker(new URL("../../workers/monteCarloWorker.ts", import.meta.url));
     workerRef.current.onmessage = (event: MessageEvent<MonteCarloResponse>) => {
       const data = event.data;
-      if (data.requestId !== requestIdRef.current) return;
+      if (data.requestId !== requestIdRef.current || !requestInputRef.current) return;
       if ("result" in data) {
-        setMcData(data.result);
-        setBreakEven(null); // the previous tie belongs to older inputs
+        setShown({ requestId: data.requestId, input: requestInputRef.current, data: data.result });
       } else {
-        setBreakEven(data.breakEven);
+        setTie({ requestId: data.requestId, breakEven: data.breakEven });
       }
     };
     return () => workerRef.current?.terminate();
@@ -291,6 +352,7 @@ export default function NetWorthChart({ userInput }: { userInput: UserInput }) {
   useEffect(() => {
     if (!workerRef.current) return;
     requestIdRef.current += 1;
+    requestInputRef.current = debouncedInput;
     workerRef.current.postMessage({
       userInput: debouncedInput,
       numSimulations: NUM_SIMULATIONS,
@@ -298,9 +360,26 @@ export default function NetWorthChart({ userInput }: { userInput: UserInput }) {
     });
   }, [debouncedInput]);
 
+  // First run: reserve the result's space instead of leaving the column empty.
+  if (!shown) {
+    return (
+      <Stack gap="md" data-testid="result-loading" aria-busy="true">
+        <Skeleton h={220} />
+        <Skeleton h={400} />
+      </Stack>
+    );
+  }
+
+  // Everything below describes the inputs the shown result was computed for, not the live ones,
+  // so the headline, the tie and the sale line always agree. Newer inputs dim it until they land.
+  const shownInput = shown.input;
+  const pending = stale || shownInput !== userInput;
+  const breakEven = tie && tie.requestId === shown.requestId ? tie.breakEven : null;
+  const monthlyCosts = firstYearMonthlyCosts(shownInput);
+
   // React Compiler auto-memoizes this derivation; no useMemo needed.
-  const chartData: ChartPoint[] | null = mcData
-    ? mcData.map((mc) => ({
+  const chartData: ChartPoint[] | null = shown.data
+    ? shown.data.map((mc) => ({
         year: mc.year,
         renterP25: mc.renterP25,
         renterMedian: mc.renterMedian,
@@ -312,7 +391,9 @@ export default function NetWorthChart({ userInput }: { userInput: UserInput }) {
         ownerP75: mc.ownerP75,
         ownerBandBase: mc.ownerP25,
         ownerBandWidth: mc.ownerP75 - mc.ownerP25,
+        gapP25: mc.gapP25,
         medianGap: mc.medianGap,
+        gapP75: mc.gapP75,
         renterWinPct: mc.renterWinPct,
       }))
     : null;
@@ -323,7 +404,7 @@ export default function NetWorthChart({ userInput }: { userInput: UserInput }) {
   // Non-null alias so nested closures keep the narrowing.
   const points: ChartPoint[] = chartData;
   const lastPoint = points[points.length - 1];
-  const saleYear = userInput.holdingPeriod;
+  const saleYear = shownInput.holdingPeriod;
 
   const allValues = chartData
     .flatMap((d) => [d.renterP25, d.renterP75, d.ownerP25, d.ownerP75])
@@ -344,9 +425,10 @@ export default function NetWorthChart({ userInput }: { userInput: UserInput }) {
     const rows = [
       ["Input", "Value"],
       ...Object.entries(INPUT_LABELS)
-        .filter(([key]) => userInput[key as UserInputKey] !== undefined)
-        .map(([key, label]) => [label, userInput[key as UserInputKey]]),
+        .filter(([key]) => shownInput[key as UserInputKey] !== undefined)
+        .map(([key, label]) => [label, shownInput[key as UserInputKey]]),
       [],
+      ["Amounts in future (nominal) dollars"],
       [
         "Year",
         "Rent median",
@@ -355,7 +437,9 @@ export default function NetWorthChart({ userInput }: { userInput: UserInput }) {
         "Buy median",
         "Buy P25",
         "Buy P75",
+        "Gap P25 (rent − buy)",
         "Median gap (rent − buy)",
+        "Gap P75 (rent − buy)",
         "Renter win %",
       ],
       ...points.map((d) => [
@@ -366,7 +450,9 @@ export default function NetWorthChart({ userInput }: { userInput: UserInput }) {
         Math.round(d.ownerMedian ?? 0),
         Math.round(d.ownerP25 ?? 0),
         Math.round(d.ownerP75 ?? 0),
+        Math.round(d.gapP25 ?? 0),
         Math.round(d.medianGap ?? 0),
+        Math.round(d.gapP75 ?? 0),
         d.renterWinPct != null ? `${Math.round(d.renterWinPct * 100)}%` : "",
       ]),
     ];
@@ -381,10 +467,24 @@ export default function NetWorthChart({ userInput }: { userInput: UserInput }) {
   }
 
   return (
-    <Stack gap="xs">
-      <Summary data={chartData} holdingPeriod={userInput.holdingPeriod} breakEven={breakEven} />
+    <Stack
+      gap="xs"
+      aria-busy={pending}
+      data-pending={pending || undefined}
+      style={{
+        opacity: pending ? 0.55 : 1,
+        // Dim only if the update takes a moment (no flicker while typing); restore at once.
+        transition: pending ? "opacity 200ms ease 250ms" : "opacity 120ms ease",
+      }}
+    >
+      <Summary
+        data={chartData}
+        holdingPeriod={shownInput.holdingPeriod}
+        breakEven={breakEven}
+        monthlyCosts={monthlyCosts}
+      />
       <Text fw={600} fz="lg" mt="lg">
-        Net worth — median and 25–75% range
+        Net worth in future dollars — median and 25–75% range
       </Text>
       <div
         role="img"
@@ -591,9 +691,11 @@ export default function NetWorthChart({ userInput }: { userInput: UserInput }) {
       <Text size="xs" c="dimmed">
         The chart shows net worth projections for both renting and buying scenarios from{" "}
         {NUM_SIMULATIONS.toLocaleString()} Monte Carlo simulations. It extends to a{" "}
-        {SIMULATION_HORIZON_YEARS}-year horizon to show what would happen if you held longer. These
-        projections are based on your assumptions and are illustrative only — results are subject to
-        modelling error, uncertain inputs, and real-world complexity.
+        {SIMULATION_HORIZON_YEARS}-year horizon to show what would happen if you held longer.
+        Amounts are in future dollars: at {DISPLAY_INFLATION_PCT}% inflation, $1 in year {saleYear}{" "}
+        buys what {formatCADDecimal(todaysDollars(1, saleYear))} does today. These projections are
+        based on your assumptions and are illustrative only — results are subject to modelling
+        error, uncertain inputs, and real-world complexity.
       </Text>
 
       <Group justify="flex-end" align="center" mt="xs">

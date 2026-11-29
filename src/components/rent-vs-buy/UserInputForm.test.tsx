@@ -53,3 +53,33 @@ describe("UserInputForm mortgage readout", () => {
     expect(() => renderForm({ initialHomePrice: "" as unknown as number })).not.toThrow();
   });
 });
+
+describe("UserInputForm uncertainty ranges", () => {
+  it("shows the range in effect on a collapsed field, not an offer to add one", () => {
+    renderForm();
+    // Home price growth sigma 2 → ±4% (95% spread), simulated even while collapsed.
+    expect(
+      screen.getByRole("button", {
+        name: "Edit uncertainty range for Home price growth, currently ±4%",
+      }),
+    ).toHaveTextContent("4%");
+  });
+
+  it("splits the first-term rate from the renewal rate that carries the range", () => {
+    renderForm();
+    expect(screen.getByText("Mortgage rate")).toBeInTheDocument();
+    // The Mortgage section starts collapsed, so its controls are in the DOM but hidden.
+    expect(
+      screen.getByRole("button", {
+        name: /Edit uncertainty range for Renewal rate/,
+        hidden: true,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: /uncertainty range for Mortgage rate/,
+        hidden: true,
+      }),
+    ).toBeNull();
+  });
+});

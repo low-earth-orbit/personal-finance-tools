@@ -15,6 +15,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * - `maintAgingPct` was an extra yearly rise for maintenance and condo fees on top of
  *   `ownerCostGrowthRate`. With one growth rate for all owner costs, half of it is added: property
  *   tax grew at the old rate and upkeep at the old rate plus aging, so the new rate sits between.
+ * - `renewalMortgageRate` is new: renewals used to be centred on the first-term rate, so a saved
+ *   scenario without it gets that rate and keeps its meaning.
  */
 export function migrateInput(values: Record<string, unknown>): Partial<UserInput> {
   const next: Record<string, unknown> = { ...values };
@@ -32,6 +34,10 @@ export function migrateInput(values: Record<string, unknown>): Partial<UserInput
       next.ownerCostGrowthRate = round2(next.ownerCostGrowthRate + next.maintAgingPct / 2);
     }
     delete next.maintAgingPct;
+  }
+
+  if (!("renewalMortgageRate" in next) && isNumber(next.annualMortgageInterestRate)) {
+    next.renewalMortgageRate = next.annualMortgageInterestRate;
   }
 
   return next as Partial<UserInput>;
