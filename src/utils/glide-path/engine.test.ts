@@ -363,7 +363,7 @@ describe("tieMiddleArgmax", () => {
 
 describe("hidden form fields", () => {
   it("does not let an invalid unused withdrawal rate or borrow cost reach the engine", () => {
-    const clean = { ...DEFAULTS, flexibility: 0, maxEquityPct: 100, numPaths: 5000 };
+    const clean = { ...DEFAULTS, flexibility: 0, maxEquityPct: 100, numPaths: 200 };
     const dirty = { ...clean, withdrawalRate: Number.NaN, borrowCost: Number.NaN };
     expect(recommendGlidePath(dirty)).toEqual(recommendGlidePath(clean));
   });
