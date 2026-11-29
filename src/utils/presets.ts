@@ -71,7 +71,7 @@ export const DEFAULTS = {
 export const PRESETS: Preset[] = [
   { id: "defaults", label: "Base Case", values: DEFAULTS },
   {
-    // Downtown Toronto ~680 sq ft 1-bed+den. Urbanation Q2 2026 condo rent $3.74/sq ft;
+    // Downtown Toronto ~680 sq ft 1-bed+den. Urbanation Q3 2026 condo rent $3.83/sq ft;
     // TRREB C01 condo median ~$615k (Q1 2026), City condo average $659k (Oct 2026).
     id: "bay-street",
     label: "Bay Street Condo",
@@ -80,7 +80,7 @@ export const PRESETS: Preset[] = [
       // Benchmark still falling (-7% y/y) with unsold inventory to clear, then a recovery as
       // completions dry up: roughly flat for 3-4 years, ~2.5% after.
       homePriceGrowthRate: 1.5,
-      monthlyRent: 2550,
+      monthlyRent: 2600,
       initialHomePrice: 650000,
       maintPct: 0.4,
       insurancePct: 0.1,
@@ -125,7 +125,9 @@ export const PRESETS: Preset[] = [
       homePriceGrowthRate: 1.5,
       monthlyRent: 2750,
       initialHomePrice: 700000,
-      maintPct: 0.7,
+      // In-suite upkeep only (the building is in the strata fees): ~$3.5k/yr, in line with the
+      // Toronto and Montreal units in dollars.
+      maintPct: 0.5,
       insurancePct: 0.1,
       condoFeesPerMonth: 450,
       propertyTaxRate: 0.3,
@@ -149,6 +151,9 @@ export const PRESETS: Preset[] = [
       monthlyRent: 2500,
       initialHomePrice: 735000,
       maintPct: 1.3,
+      // Hail: Calgary premiums run ~$2,500-2,800/yr (Rates.ca, MyChoice 2026), less ~$300 tenant
+      // insurance.
+      insurancePct: 0.3,
       propertyTaxRate: 0.67,
       // No land transfer tax: land titles fees, legal, inspection.
       buyerClosingCostsPct: 0.6,
@@ -157,7 +162,8 @@ export const PRESETS: Preset[] = [
     },
   },
   {
-    // Island of Montreal 2-bed, ~850 sq ft. Median condo price $430,500 (Oct 2026); 2-bed asking
+    // Montreal 2-bed, ~850 sq ft. Montreal CMA median condo price $430,500 (Oct 2026; the Island
+    // alone isn't published in the monthly release, and central areas are in surplus); 2-bed asking
     // rents $1,900-2,250 depending on source.
     id: "montreal",
     label: "Montreal Condo",
