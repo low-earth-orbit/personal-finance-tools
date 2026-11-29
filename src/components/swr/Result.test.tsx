@@ -46,6 +46,12 @@ describe("swr Result", () => {
     expect(screen.getByText("Correlation adjusted")).toBeInTheDocument();
   });
 
+  it("warns when historical years were floored at -100%", () => {
+    renderWithMantine(<Result input={input} result={{ ...result, flooredYears: 3 }} />);
+    expect(screen.getByText("Returns floored at −100%")).toBeInTheDocument();
+    expect(screen.getByText(/3 historical stock or bond years/)).toBeInTheDocument();
+  });
+
   it("names the historical model in the eyebrow", () => {
     const historical = computeSwrTable(input, { paths: 500, returnModel: "historical" });
     renderWithMantine(<Result input={input} result={historical} />);

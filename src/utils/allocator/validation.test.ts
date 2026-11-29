@@ -73,4 +73,11 @@ describe("allocator validation", () => {
     expect(errors.salaryGrowthPct).toBe("Real income growth is required.");
     expect(errors.salaryGrowthYears).toBe("Must be between 0 and 82");
   });
+
+  it("requires whole-year ages", () => {
+    const errors = validateAllocatorInput({ ...DEFAULTS, currentAge: 35.5, retirementAge: 65.9 });
+    expect(errors.currentAge).toBe("Must be a whole number of years.");
+    expect(errors.retirementAge).toBe("Must be a whole number of years.");
+    expect(validateAllocatorInput(DEFAULTS).currentAge).toBeUndefined();
+  });
 });

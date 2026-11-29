@@ -120,7 +120,12 @@ export default function InputForm({ input, errors, onChange, onReset }: InputFor
           <Accordion.Panel>
             <Stack gap="md">
               <Stack gap={0}>
-                <UserInputFormItem {...num("currentAge")} label="Current age" suffix=" yrs" />
+                <UserInputFormItem
+                  {...num("currentAge")}
+                  label="Current age"
+                  suffix=" yrs"
+                  allowDecimal={false}
+                />
                 <UserInputFormItem
                   {...num("currentIncome")}
                   label="Annual income"
@@ -173,6 +178,7 @@ export default function InputForm({ input, errors, onChange, onReset }: InputFor
                 <UserInputFormItem
                   {...num("planningAge")}
                   label="Plan until"
+                  allowDecimal={false}
                   labelHelperText="The age your savings should last to (life expectancy). 95 is a common planning horizon, longer than the average ~85 to account for longevity risk."
                   suffix=" yrs"
                 />

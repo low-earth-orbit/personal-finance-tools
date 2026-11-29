@@ -76,8 +76,18 @@ export default function InputForm({
           </Accordion.Control>
           <Accordion.Panel>
             <Stack gap={0}>
-              <UserInputFormItem {...num("startAge")} label="Current age" suffix=" yrs" />
-              <UserInputFormItem {...num("retirementAge")} label="Retirement age" suffix=" yrs" />
+              <UserInputFormItem
+                {...num("startAge")}
+                label="Current age"
+                suffix=" yrs"
+                allowDecimal={false}
+              />
+              <UserInputFormItem
+                {...num("retirementAge")}
+                label="Retirement age"
+                suffix=" yrs"
+                allowDecimal={false}
+              />
               <UserInputFormItem
                 {...num("startSavings")}
                 label="Current savings"
@@ -112,6 +122,7 @@ export default function InputForm({
               <UserInputFormItem
                 {...num("planningAge")}
                 label="Plan until"
+                allowDecimal={false}
                 labelHelperText="The age your money should last to (life expectancy). 95 is a common horizon."
                 suffix=" yrs"
               />
@@ -125,6 +136,7 @@ export default function InputForm({
               <UserInputFormItem
                 {...num("guaranteedStartAge")}
                 label="Guaranteed income starts at"
+                allowDecimal={false}
                 labelHelperText="If this is after your retirement age, the portfolio funds your whole target until then (a bridge). At or before retirement means it is paid from retirement."
                 suffix=" yrs"
               />

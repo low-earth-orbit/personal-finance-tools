@@ -23,6 +23,16 @@ describe("swr storage", () => {
     expect(loadInput()).toEqual({ ...DEFAULTS, stockReturn: 8 });
   });
 
+  it("drops saved values outside the allowed range back to the default", () => {
+    localStorage.setItem(
+      "swr_input",
+      JSON.stringify({ ...DEFAULTS, successRate: 50, stockVol: 90 }),
+    );
+    const loaded = loadInput();
+    expect(loaded.successRate).toBe(DEFAULTS.successRate);
+    expect(loaded.stockVol).toBe(DEFAULTS.stockVol);
+  });
+
   it("ignores corrupt data", () => {
     localStorage.setItem("swr_input", "{nope");
     expect(loadInput()).toEqual(DEFAULTS);

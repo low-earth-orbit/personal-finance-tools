@@ -26,4 +26,13 @@ describe("retirement validation", () => {
       "Must be a whole number of years.",
     );
   });
+
+  it("requires whole-year current and planning ages", () => {
+    expect(validateRetirementInput({ ...DEFAULTS, currentAge: 35.5 }).currentAge).toBe(
+      "Must be a whole number of years.",
+    );
+    expect(validateRetirementInput({ ...DEFAULTS, planningAge: 90.5 }).planningAge).toBe(
+      "Must be a whole number of years.",
+    );
+  });
 });

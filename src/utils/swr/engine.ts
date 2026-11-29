@@ -59,6 +59,11 @@ export interface ReturnPaths {
   paths: number;
 }
 
+export interface HistoricalPaths extends ReturnPaths {
+  /** Years of the pooled history (stocks and bonds counted together) floored at -100%. */
+  flooredYears: number;
+}
+
 export interface AssetPaths extends ReturnPaths {
   phiStock: number;
   phiBond: number;
@@ -153,12 +158,15 @@ const BOND_HISTORY = moments(JST_BOND);
  * volatility, r' = m + (sigma / sd) * (r - mean). The map is affine, so it keeps the order of years,
  * each asset's memory and the stock-bond correlation of history; the correlation and VR inputs
  * are not used. The same paths feed every allocation.
+ *
+ * The stretch can push a tail year past a total loss, which no long-only asset can suffer, so each
+ * rescaled return is floored at -100%. `flooredYears` counts the history's years that hit the floor.
  */
 export function generateHistoricalPaths(
   input: SwrInput,
   paths: number = SWR_PATHS,
   years: number = YEARS,
-): ReturnPaths {
+): HistoricalPaths {
   const stock = realArithmeticFromNominalGeometric(
     input.stockReturn,
     input.stockVol,
@@ -172,6 +180,16 @@ export function generateHistoricalPaths(
   const stockScale = stock.vol / STOCK_HISTORY.sd;
   const bondScale = bond.vol / BOND_HISTORY.sd;
 
+  const rescaleStock = (r: number) => stock.mean + stockScale * (r - STOCK_HISTORY.mean);
+  const rescaleBond = (r: number) => bond.mean + bondScale * (r - BOND_HISTORY.mean);
+  let flooredYears = 0;
+  for (let i = 0; i < JST_EQUITY.length; i++) {
+    if (rescaleStock(JST_EQUITY[i]) < -1) flooredYears++;
+  }
+  for (let i = 0; i < JST_BOND.length; i++) {
+    if (rescaleBond(JST_BOND[i]) < -1) flooredYears++;
+  }
+
   // The sampler is year-major (index = t * paths + p); the paths here are path-major.
   const indices = sampleBlockIndices(years, paths, HISTORY_SEED);
   const rStock = new Float64Array(paths * years);
@@ -181,12 +199,12 @@ export function generateHistoricalPaths(
     for (let p = 0; p < paths; p++) {
       const idx = indices[row + p];
       const k = p * years + t;
-      rStock[k] = stock.mean + stockScale * (JST_EQUITY[idx] - STOCK_HISTORY.mean);
-      rBond[k] = bond.mean + bondScale * (JST_BOND[idx] - BOND_HISTORY.mean);
+      rStock[k] = Math.max(-1, rescaleStock(JST_EQUITY[idx]));
+      rBond[k] = Math.max(-1, rescaleBond(JST_BOND[idx]));
     }
   }
 
-  return { stock: rStock, bond: rBond, years, paths };
+  return { stock: rStock, bond: rBond, years, paths, flooredYears };
 }
 
 /** Stock weights 100/0 ... 0/100 in steps of 10. */
@@ -255,9 +273,11 @@ export function computeSwrTable(
   const table = { returnModel, horizons: SWR_HORIZONS, allocations: SWR_ALLOCATIONS };
 
   if (returnModel === "historical") {
+    const history = generateHistoricalPaths(input, paths);
     return {
       ...table,
-      rates: swrFromPaths(generateHistoricalPaths(input, paths), successRate),
+      rates: swrFromPaths(history, successRate),
+      flooredYears: history.flooredYears,
       phiStock: null,
       phiBond: null,
       innovationCorrelation: null,
@@ -269,6 +289,7 @@ export function computeSwrTable(
   return {
     ...table,
     rates: swrFromPaths(assets, successRate),
+    flooredYears: 0,
     phiStock: assets.phiStock,
     phiBond: assets.phiBond,
     innovationCorrelation: assets.innovationCorrelation,

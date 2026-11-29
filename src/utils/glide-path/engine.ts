@@ -23,7 +23,12 @@
 
 import { fillNormals } from "../rng";
 import { sampleBlockPaths } from "@/utils/jst/blockBootstrap";
-import { DEFAULT_ALLOC_CURVE, GRID_STEP, type AllocAnchor } from "./presets";
+import {
+  DEFAULT_ALLOC_CURVE,
+  GRID_STEP,
+  withUnusedFieldsDefaulted,
+  type AllocAnchor,
+} from "./presets";
 import { JST_BOND, JST_EQUITY } from "@/utils/jst/jstData";
 import { arithmeticToGeometric, realArithmeticFromNominalGeometric } from "@/utils/returns";
 import type {
@@ -547,11 +552,13 @@ export function buildEquityGrid(maxLeverage: number): Float64Array {
  *     while honoring the user's return assumptions — the historical-sequencing scenario.
  */
 export function recommendGlidePath(
-  input: GlidePathInput,
+  rawInput: GlidePathInput,
   curve: AllocAnchor[] = DEFAULT_ALLOC_CURVE,
   seed = 0,
   returnMode: GlidePathReturnMode = "iid-mc",
 ): GlidePathResult {
+  // Hidden form fields may hold stale or invalid values; they must not reach the maths.
+  const input = withUnusedFieldsDefaulted(rawInput);
   const accumYears = Math.max(1, Math.round(input.retirementAge - input.startAge));
   const retireYears = Math.max(1, Math.round(input.planningAge - input.retirementAge));
   const nYears = accumYears + retireYears;

@@ -145,6 +145,7 @@ export default function InputForm({
                   </Button>
                 ))}
               </Button.Group>
+              {errors.successRate && <Warning>{errors.successRate}</Warning>}
               {input.successRate < 90 && (
                 <Warning>
                   Below 90% leans optimistic — it accepts more sequence-of-returns risk.

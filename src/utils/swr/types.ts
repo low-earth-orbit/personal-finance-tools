@@ -33,6 +33,8 @@ export interface SwrResult {
   allocations: SwrAllocation[];
   /** rates[allocation][horizon]: safe withdrawal rate as a fraction of the starting portfolio. */
   rates: number[][];
+  /** Historical mode: years of history whose rescaled return was floored at -100%; else 0. */
+  flooredYears: number;
   /** AR(1) coefficients implied by the variance ratios; null in historical mode. */
   phiStock: number | null;
   phiBond: number | null;
