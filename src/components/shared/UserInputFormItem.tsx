@@ -27,6 +27,8 @@ interface UserInputFormItemProps {
   thousandSeparator?: boolean;
   disabled?: boolean;
   allowNegative?: boolean;
+  /** false for whole-number fields (years). */
+  allowDecimal?: boolean;
   error?: string;
   prefix?: string;
   suffix?: string;

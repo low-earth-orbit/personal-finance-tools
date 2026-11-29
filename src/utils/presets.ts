@@ -41,7 +41,11 @@ export const DEFAULTS = {
   insurancePct: 0.2,
   condoFeesPerMonth: 0,
   downPaymentPercentage: 20,
+  // First 5-year term: today's typical 5-year fixed rate.
   annualMortgageInterestRate: 4.5,
+  // Long-run centre for renewals: the Bank of Canada's neutral policy rate (2.75%) plus a typical
+  // lender spread (1.75%).
+  renewalMortgageRate: 4.5,
   amortization: 25,
   holdingPeriod: 12,
   // 80/20 global index portfolio after ~0.2% fund fees: equities ~6.8%, bonds ~3.8%.

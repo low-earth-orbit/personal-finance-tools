@@ -1,7 +1,7 @@
 import { describe, test, expect } from "vitest";
 import { DEFAULTS } from "./presets";
 import { validateUserInput } from "./validation";
-import { findBreakEven, maxPriceForDownPayment, runMonteCarlo } from "./monteCarlo";
+import { drawMarket, findBreakEven, maxPriceForDownPayment, runMonteCarlo } from "./monteCarlo";
 
 const SIMS = 300;
 const year = DEFAULTS.holdingPeriod;
@@ -159,5 +159,76 @@ describe("findBreakEven", () => {
     // The uncapped tie here is ~$1.7M, beyond what 9% down can buy.
     const be = findBreakEven({ ...DEFAULTS, downPaymentPercentage: 9, monthlyRent: 8000 }, BE_SIMS);
     expect(be.homePrice == null || be.homePrice < 1_500_000).toBe(true);
+  });
+});
+
+describe("shared market draws", () => {
+  test("passing the drawn market gives the same result as drawing it inside", () => {
+    const draws = drawMarket(DEFAULTS, SIMS);
+    expect(runMonteCarlo(DEFAULTS, SIMS, draws)).toEqual(runMonteCarlo(DEFAULTS, SIMS));
+    expect(findBreakEven(DEFAULTS, SIMS, draws)).toEqual(findBreakEven(DEFAULTS, SIMS));
+  });
+
+  test("reports gap quartiles around the median gap", () => {
+    const y = runMonteCarlo(DEFAULTS, SIMS)[year - 1];
+    expect(y.gapP25).toBeLessThan(y.medianGap);
+    expect(y.gapP75).toBeGreaterThan(y.medianGap);
+  });
+});
+
+describe("long-run means", () => {
+  const corr = (a: number[], b: number[]) => {
+    const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
+    const ma = mean(a);
+    const mb = mean(b);
+    let cov = 0;
+    let va = 0;
+    let vb = 0;
+    for (let i = 0; i < a.length; i++) {
+      cov += (a[i] - ma) * (b[i] - mb);
+      va += (a[i] - ma) ** 2;
+      vb += (b[i] - mb) ** 2;
+    }
+    return cov / Math.sqrt(va * vb);
+  };
+  const sd = (v: number[]) => {
+    const m = v.reduce((s, x) => s + x, 0) / v.length;
+    return Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / v.length);
+  };
+
+  test("home price and rent growth move together but keep the entered sigmas", () => {
+    const draws = drawMarket(DEFAULTS, 5000);
+    const home = draws.map((d) => d.scenario.homePriceGrowthMean);
+    const rent = draws.map((d) => d.scenario.rentIncreaseMean);
+    const inv = draws.map((d) => d.scenario.investmentReturnMean);
+    expect(corr(home, rent)).toBeGreaterThan(0.5);
+    expect(corr(home, rent)).toBeLessThan(0.62);
+    expect(Math.abs(corr(home, inv))).toBeLessThan(0.05);
+    expect(sd(home)).toBeCloseTo(DEFAULTS.homePriceGrowthSigma, 1);
+    expect(sd(rent)).toBeCloseTo(DEFAULTS.rentIncreaseSigma, 1);
+  });
+});
+
+describe("mortgage over time", () => {
+  const certain = { ...DEFAULTS, mortgageRateSigma: 0 };
+
+  test("renewals follow the renewal rate, not the first-term rate", () => {
+    const low = runMonteCarlo(certain, SIMS);
+    const high = runMonteCarlo({ ...certain, renewalMortgageRate: 8 }, SIMS);
+    // Years 1–5 are the first term: identical.
+    for (let y = 0; y < 5; y++) expect(high[y]).toEqual(low[y]);
+    // Re-amortized at 8% from year 6: slower paydown, and the renter invests the higher payment.
+    expect(high[9].ownerMedian).toBeLessThan(low[9].ownerMedian);
+    expect(high[9].renterMedian).toBeGreaterThan(low[9].renterMedian);
+  });
+
+  test("once the mortgage is paid off, the owner invests what renting would cost more", () => {
+    const short = { ...DEFAULTS, amortization: 5 };
+    const rentHigh = runMonteCarlo(short, SIMS);
+    const rentTiny = runMonteCarlo({ ...short, monthlyRent: 1 }, SIMS);
+    // During the 5-year mortgage owning costs more than either rent: the owner saves nothing.
+    expect(rentHigh[4].ownerMedian).toBe(rentTiny[4].ownerMedian);
+    // After payoff (~$1,600/mo of costs) a $3,500 rent leaves the owner money to invest.
+    expect(rentHigh[11].ownerMedian).toBeGreaterThan(rentTiny[11].ownerMedian + 100_000);
   });
 });
