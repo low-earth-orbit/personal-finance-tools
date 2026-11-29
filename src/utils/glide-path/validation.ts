@@ -1,5 +1,5 @@
 import { MAX_OPT_PATHS } from "./engine";
-import { DEFAULTS } from "./presets";
+import { DEFAULTS, isFieldUsed } from "./presets";
 import type { GlidePathErrors, GlidePathInput, GlidePathInputKey } from "./types";
 
 interface Constraint {
@@ -72,7 +72,13 @@ const KEYS = Object.keys(DEFAULTS) as GlidePathInputKey[];
 export function validateGlidePathInput(input: GlidePathInput): GlidePathErrors {
   const errors: GlidePathErrors = {};
 
+  // The form hides these when they cannot matter, so a bad value there must not block the result.
+  const hidden = new Set<GlidePathInputKey>(
+    (["withdrawalRate", "borrowCost"] as const).filter((key) => !isFieldUsed(key, input)),
+  );
+
   for (const key of KEYS) {
+    if (hidden.has(key)) continue;
     const value = input[key];
     const { min, max, label } = FIELD_CONSTRAINTS[key];
     if (typeof value !== "number" || Number.isNaN(value)) {
@@ -92,8 +98,17 @@ export function validateGlidePathInput(input: GlidePathInput): GlidePathErrors {
     }
   }
 
-  if (!errors.interval && !Number.isInteger(input.interval)) {
-    errors.interval = "Must be a whole number of years.";
+  // Phases are whole years; the engine rounds their lengths but not the ages shown.
+  for (const key of [
+    "startAge",
+    "retirementAge",
+    "planningAge",
+    "guaranteedStartAge",
+    "interval",
+  ] as const) {
+    if (!errors[key] && !Number.isInteger(input[key])) {
+      errors[key] = "Must be a whole number of years.";
+    }
   }
 
   // Cross-field: phases must have positive length.

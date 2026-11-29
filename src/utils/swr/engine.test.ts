@@ -116,6 +116,17 @@ describe("computeSwrTable", () => {
     expect(table.correlationClamped).toBe(false);
   });
 
+  it("floors rescaled historical returns at -100% and counts the floored years", () => {
+    const wild = { ...input, stockVol: 40, bondVol: 25 };
+    const paths = generateHistoricalPaths(wild, 300);
+    expect(Math.min(...paths.stock, ...paths.bond)).toBe(-1);
+    expect(paths.flooredYears).toBeGreaterThan(0);
+    const result = computeSwrTable(wild, { paths: 300, returnModel: "historical" });
+    expect(result.flooredYears).toBe(paths.flooredYears);
+    expect(generateHistoricalPaths(input, 300).flooredYears).toBe(0);
+    expect(table.flooredYears).toBe(0);
+  });
+
   it("matches a brute-force bisection simulation for one cell", () => {
     const paths = 2000;
     const years = 30;

@@ -2,6 +2,7 @@ import {
   accumulationBalances,
   guaranteedAtAge,
   incomeBreakdown,
+  trimmedWithdrawalAtAge,
   withdrawalAtAge,
 } from "./projection";
 import { RETURN_PRESETS } from "./presets";
@@ -139,10 +140,12 @@ function simulate(
         // Guardrail flexibility: spend the full target most years, but if a weak
         // sequence has lifted the withdrawal rate above its starting level by the
         // trigger margin, trim spending to the floor (target less the flexibility
-        // %). At 0% flex the floor equals the target, so this reduces exactly to
-        // the fixed-withdrawal model. Mid-year draw earns a half-year of return.
+        // %); the cut comes entirely out of the portfolio withdrawal, since
+        // guaranteed income is fixed. At 0% flex the floor equals the target, so
+        // this reduces exactly to the fixed-withdrawal model. Mid-year draw earns a
+        // half-year of return.
         const behind = full > balance * initialRate * GUARDRAIL_TRIGGER;
-        const withdrawal = behind ? full * (1 - flex) : full;
+        const withdrawal = behind ? trimmedWithdrawalAtAge(input, age) : full;
         if (behind && flex > 0 && full > 0) cut = true;
         balance = balance * (1 + r) - withdrawal * (1 + r / 2);
         if (balance <= 0) {

@@ -8,6 +8,7 @@ import {
   incomePhases,
   lastGuaranteedStartAge,
   oasAdjustment,
+  trimmedWithdrawalAtAge,
   withdrawalAtAge,
   phaseRealMean,
   projectPath,
@@ -137,6 +138,23 @@ describe("CPP and OAS", () => {
     const input = base({ guaranteedIncomePct: 0, cppAt65: 12_000, oasAt65: 9_000 });
     expect(withdrawalAtAge(input, 62)).toBe(60_000);
     expect(withdrawalAtAge(input, 65)).toBe(60_000 - 21_000);
+  });
+
+  it("trims the flexibility % of total spending out of the portfolio withdrawal", () => {
+    // Target $60,000, CPP + OAS $20,000 from 65, 10% flexibility: spending floor $54,000.
+    const input = base({
+      guaranteedIncomePct: 0,
+      cppAt65: 11_000,
+      oasAt65: 9_000,
+      spendingFlexibilityPct: 10,
+    });
+    expect(trimmedWithdrawalAtAge(input, 64)).toBe(54_000);
+    expect(trimmedWithdrawalAtAge(input, 65)).toBe(34_000);
+    expect(trimmedWithdrawalAtAge(input, 65) + guaranteedAtAge(input, 65)).toBe(54_000);
+    // The cut can't exceed the withdrawal: guaranteed income alone covers the floor.
+    expect(trimmedWithdrawalAtAge({ ...input, spendingFlexibilityPct: 50 }, 65)).toBe(10_000);
+    expect(trimmedWithdrawalAtAge({ ...input, spendingFlexibilityPct: 80 }, 65)).toBe(0);
+    expect(trimmedWithdrawalAtAge({ ...input, spendingFlexibilityPct: 0 }, 65)).toBe(40_000);
   });
 
   it("groups retirement years into phases of equal guaranteed income", () => {

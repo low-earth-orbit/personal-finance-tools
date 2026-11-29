@@ -16,7 +16,7 @@ import {
   saveInput,
   saveReturnModel,
 } from "@/utils/swr/storage";
-import { validateSwrInput } from "@/utils/swr/validation";
+import { FIELD_CONSTRAINTS, validateSwrInput } from "@/utils/swr/validation";
 import type {
   SwrInput,
   SwrInputKey,
@@ -122,7 +122,14 @@ export default function Main() {
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 7 }} className={layout.result} id="result">
           <ColumnHeader title="Result" note="Updates as you change inputs" />
-          <Result input={input} result={result} loading={loading} />
+          <Result
+            input={input}
+            result={result}
+            loading={loading}
+            invalidLabels={(Object.keys(errors) as SwrInputKey[]).map(
+              (key) => FIELD_CONSTRAINTS[key].label,
+            )}
+          />
         </Grid.Col>
       </Grid>
     </Container>

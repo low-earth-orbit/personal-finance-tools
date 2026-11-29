@@ -154,10 +154,16 @@ export default function InputForm({
           <Accordion.Panel>
             <Stack gap={0}>
               <Stack gap={0}>
-                <UserInputFormItem {...num("currentAge")} label="Current age" suffix=" yrs" />
+                <UserInputFormItem
+                  {...num("currentAge")}
+                  label="Current age"
+                  suffix=" yrs"
+                  allowDecimal={false}
+                />
                 <UserInputFormItem
                   {...num("retirementAge")}
                   label="Retirement age"
+                  allowDecimal={false}
                   description={
                     yearsToRetirement == null
                       ? undefined

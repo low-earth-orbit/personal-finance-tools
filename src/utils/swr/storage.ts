@@ -1,4 +1,5 @@
 import { DEFAULTS } from "./presets";
+import { FIELD_CONSTRAINTS } from "./validation";
 import type { SwrInput, SwrInputKey, SwrReturnModel } from "./types";
 
 const KEY = "swr_input";
@@ -9,10 +10,15 @@ export function loadInput(): SwrInput {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULTS };
     const parsed = JSON.parse(raw) as Partial<Record<SwrInputKey, unknown>>;
-    // Keep only numeric fields; anything else falls back to the default.
+    // Keep only numeric fields inside their allowed range; anything else falls back to the
+    // default, so saved data can't leave an invalid value in a field the form doesn't show.
     const current = Object.fromEntries(
       (Object.keys(DEFAULTS) as SwrInputKey[])
-        .filter((key) => typeof parsed[key] === "number")
+        .filter((key) => {
+          const value = parsed[key];
+          const { min, max } = FIELD_CONSTRAINTS[key];
+          return typeof value === "number" && value >= min && value <= max;
+        })
         .map((key) => [key, parsed[key]]),
     ) as Partial<SwrInput>;
     return { ...DEFAULTS, ...current };

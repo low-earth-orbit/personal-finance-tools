@@ -106,6 +106,37 @@ export function withFixedSettings<T extends { maxEquityPct: unknown }>(input: T)
   };
 }
 
+/**
+ * Fields the form hides because they cannot affect the result: the withdrawal rate when spending
+ * is constant-dollar, and the borrow cost when the equity cap needs no borrowing. Their values may
+ * be stale or invalid, so validation skips them (`isFieldUsed`) and the engine replaces them with
+ * defaults (`withUnusedFieldsDefaulted`) so an invalid hidden value cannot reach the maths.
+ */
+export function isFieldUsed(
+  key: "withdrawalRate" | "borrowCost",
+  input: { flexibility: unknown; maxEquityPct: unknown },
+): boolean {
+  if (key === "withdrawalRate") return !(input.flexibility === 0);
+  return !(typeof input.maxEquityPct === "number" && input.maxEquityPct <= 100);
+}
+
+export function withUnusedFieldsDefaulted<
+  T extends {
+    flexibility: unknown;
+    maxEquityPct: unknown;
+    withdrawalRate: unknown;
+    borrowCost: unknown;
+  },
+>(input: T): T {
+  return {
+    ...input,
+    withdrawalRate: isFieldUsed("withdrawalRate", input)
+      ? input.withdrawalRate
+      : DEFAULTS.withdrawalRate,
+    borrowCost: isFieldUsed("borrowCost", input) ? input.borrowCost : DEFAULTS.borrowCost,
+  };
+}
+
 /** Spending-flexibility presets (fraction). */
 export const FLEX_PRESETS = [
   { value: 0, label: "Constant $" },

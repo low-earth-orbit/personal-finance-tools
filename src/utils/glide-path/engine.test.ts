@@ -360,3 +360,11 @@ describe("tieMiddleArgmax", () => {
     expect(tieMiddleArgmax([1, 4, 4, 4, 4])).toBe(3);
   });
 });
+
+describe("hidden form fields", () => {
+  it("does not let an invalid unused withdrawal rate or borrow cost reach the engine", () => {
+    const clean = { ...DEFAULTS, flexibility: 0, maxEquityPct: 100, numPaths: 5000 };
+    const dirty = { ...clean, withdrawalRate: Number.NaN, borrowCost: Number.NaN };
+    expect(recommendGlidePath(dirty)).toEqual(recommendGlidePath(clean));
+  });
+});

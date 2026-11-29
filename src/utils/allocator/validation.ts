@@ -95,6 +95,12 @@ export function validateAllocatorInput(input: AllocatorInput): AllocatorErrors {
           : `Must be between ${constraint.min} and ${constraint.max}`;
     }
   }
+  // The model steps whole years (65.9 would change the result without a visible reason).
+  for (const key of ["currentAge", "retirementAge"] as const) {
+    if (!errors[key] && !Number.isInteger(input[key])) {
+      errors[key] = "Must be a whole number of years.";
+    }
+  }
   if (!errors.retirementAge && input.retirementAge <= input.currentAge) {
     errors.retirementAge = "Retirement age must be greater than current age.";
   }

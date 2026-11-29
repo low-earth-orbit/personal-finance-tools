@@ -79,4 +79,32 @@ describe("validateGlidePathInput", () => {
     expect(validateGlidePathInput(base({ interval: 11 })).interval).toBeTruthy();
     expect(validateGlidePathInput(base({ interval: 2.5 })).interval).toMatch(/whole number/i);
   });
+
+  it("requires whole-year ages", () => {
+    for (const key of ["startAge", "retirementAge", "planningAge", "guaranteedStartAge"] as const) {
+      const value = base()[key] + 0.5;
+      expect(validateGlidePathInput(base({ [key]: value }))[key]).toMatch(/whole number/i);
+    }
+  });
+
+  it("ignores an invalid withdrawal rate while spending flexibility is 0", () => {
+    expect(
+      validateGlidePathInput(base({ flexibility: 0, withdrawalRate: 12 })).withdrawalRate,
+    ).toBeUndefined();
+    expect(
+      validateGlidePathInput(base({ flexibility: 0, withdrawalRate: Number.NaN })).withdrawalRate,
+    ).toBeUndefined();
+    expect(
+      validateGlidePathInput(base({ flexibility: 0.5, withdrawalRate: 12 })).withdrawalRate,
+    ).toBeTruthy();
+  });
+
+  it("ignores an invalid borrow cost while max equity needs no borrowing", () => {
+    expect(
+      validateGlidePathInput(base({ maxEquityPct: 100, borrowCost: Number.NaN })).borrowCost,
+    ).toBeUndefined();
+    expect(
+      validateGlidePathInput(base({ maxEquityPct: 150, borrowCost: 12 })).borrowCost,
+    ).toBeTruthy();
+  });
 });

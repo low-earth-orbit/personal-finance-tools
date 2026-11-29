@@ -92,6 +92,17 @@ export function withdrawalAtAge(input: RetirementInput, age: number): number {
   return Math.max(0, target - guaranteedAtAge(input, age));
 }
 
+/**
+ * The portfolio withdrawal at a given age once the spending guardrail has trimmed spending:
+ * total spending drops by the flexibility % of the target, and guaranteed income is unchanged,
+ * so the whole cut comes out of the portfolio withdrawal (never below zero).
+ */
+export function trimmedWithdrawalAtAge(input: RetirementInput, age: number): number {
+  const target = (input.currentIncome * input.targetIncomePct) / 100;
+  const cut = (target * input.spendingFlexibilityPct) / 100;
+  return Math.max(0, withdrawalAtAge(input, age) - cut);
+}
+
 interface PathResult {
   points: ProjectionPoint[];
   /** Age at which the portfolio first goes negative, or null if it never does. */

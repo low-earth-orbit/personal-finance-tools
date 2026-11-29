@@ -13,6 +13,8 @@ interface ResultProps {
   result: SwrResult | null;
   /** Inputs are valid but the first simulation hasn't returned yet. */
   loading?: boolean;
+  /** Labels of the inputs that fail validation, so a field in a collapsed section is named. */
+  invalidLabels?: string[];
 }
 
 const formatRate = (rate: number) => `${(rate * 100).toFixed(1)}%`;
@@ -20,7 +22,7 @@ const formatRate = (rate: number) => `${(rate * 100).toFixed(1)}%`;
 const JUMP_ALLOCATION = "60/40";
 const JUMP_HORIZON = 30;
 
-export default function Result({ input, result, loading }: ResultProps) {
+export default function Result({ input, result, loading, invalidLabels = [] }: ResultProps) {
   if (!result) {
     return loading ? (
       <Center py="xl">
@@ -31,7 +33,9 @@ export default function Result({ input, result, loading }: ResultProps) {
         tone="warn"
         icon={<IconAlertTriangle size={16} />}
         title="Fix the highlighted inputs to see the table."
-      />
+      >
+        {invalidLabels.length > 0 && <>Check: {invalidLabels.join(", ")}.</>}
+      </Notice>
     );
   }
 
@@ -93,6 +97,15 @@ export default function Result({ input, result, loading }: ResultProps) {
         <Notice tone="warn" icon={<IconAlertTriangle size={16} />} title="Correlation adjusted">
           With these variance ratios the stock-bond correlation can&apos;t be matched exactly, so
           the model caps the yearly shock correlation at ±0.99. Treat the table as approximate.
+        </Notice>
+      )}
+
+      {result.flooredYears > 0 && (
+        <Notice tone="warn" icon={<IconAlertTriangle size={16} />} title="Returns floored at −100%">
+          At this volatility, {result.flooredYears} historical stock or bond{" "}
+          {result.flooredYears === 1 ? "year" : "years"} would lose more than everything once
+          rescaled, so they are capped at a total loss. Realized volatility is a little below your
+          input, and a path that draws one has nothing left to withdraw from.
         </Notice>
       )}
 
