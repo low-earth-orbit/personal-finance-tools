@@ -27,7 +27,16 @@ describe("migrateInput", () => {
         maintAgingPct: 1,
         ownerCostGrowthRate: 2.5,
       };
-      expect({ ...DEFAULTS, ...migrateInput(old) }).toEqual(preset.values);
+      const migrated = { ...DEFAULTS, ...migrateInput(old) };
+      // The old format stored maintenance + insurance as one figure, so only the total survives
+      // (Calgary's hail-driven insurance is above the split rule's 0.2%).
+      const total = (v: typeof migrated) => Math.round((v.maintPct + v.insurancePct) * 100);
+      expect(total(migrated)).toBe(total(preset.values));
+      expect({ ...migrated, maintPct: 0, insurancePct: 0 }).toEqual({
+        ...preset.values,
+        maintPct: 0,
+        insurancePct: 0,
+      });
     }
   });
 
