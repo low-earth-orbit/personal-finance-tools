@@ -36,7 +36,7 @@ const Notes = () => {
         Historical sequences replays blocks of about 10 consecutive years from 16 countries,
         1871–2020, rescaled to your returns and volatilities, so only the order of years and how
         stocks and bonds moved together come from history. 150 years of data hold few independent
-        50-year runs, so treat the longest horizons with care.
+        60-year runs, so treat the longest horizons with care.
       </Text>
     </ToolNotes>
   );

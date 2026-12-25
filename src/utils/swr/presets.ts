@@ -4,7 +4,7 @@ import { SUCCESS_RATE_PRESETS } from "@/utils/retirement/presets";
 export { SUCCESS_RATE_PRESETS };
 
 /** Horizons (years) shown as table columns. */
-export const SWR_HORIZONS = [20, 25, 30, 35, 40, 45, 50] as const;
+export const SWR_HORIZONS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60] as const;
 
 /** Simulated paths per table (shared by every allocation). */
 export const SWR_PATHS = 10_000;

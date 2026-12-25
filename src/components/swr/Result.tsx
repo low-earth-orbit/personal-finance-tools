@@ -54,8 +54,8 @@ export default function Result({ input, result, loading, invalidLabels = [] }: R
       <JumpToResult targetId="result">{jumpText}</JumpToResult>
       <Eyebrow>{`First-year withdrawal rate, then indexed to inflation · ${input.successRate}% success${result.returnModel === "historical" ? " · historical sequences" : ""}`}</Eyebrow>
 
-      <Table.ScrollContainer minWidth={520}>
-        <Table className={classes.table} verticalSpacing={6} horizontalSpacing="sm">
+      <Table.ScrollContainer minWidth={620}>
+        <Table className={classes.table} verticalSpacing={6} horizontalSpacing={8}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th className={`${classes.rowLabel} ${classes.headLabel}`}>
