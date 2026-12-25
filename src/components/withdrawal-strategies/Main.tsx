@@ -39,13 +39,14 @@ export default function Main() {
   const [workerResult, setWorkerResult] = useState<WithdrawalResult | null>(null);
   const [workerFailed, setWorkerFailed] = useState(false);
 
-  const errors = validateWithdrawalInput(input, options.rateMode);
+  const errors = validateWithdrawalInput(input, options.rateMode, options.returnModel);
 
   // The simulation is heavier than a single keystroke, so debounce the inputs that drive it.
   // Field errors still track the live input for instant feedback.
   const [debouncedInput] = useDebouncedValue(input, 150);
   const debouncedValid =
-    Object.keys(validateWithdrawalInput(debouncedInput, options.rateMode)).length === 0;
+    Object.keys(validateWithdrawalInput(debouncedInput, options.rateMode, options.returnModel))
+      .length === 0;
 
   // Drop the last result when inputs turn invalid, so a later valid edit shows the loader
   // rather than a result computed for older inputs (render-time state adjustment).

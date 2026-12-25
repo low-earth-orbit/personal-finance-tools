@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Center, Loader, Stack, Table, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { Eyebrow, Figure, FigureStrip, Notice } from "@/components/shared/Figures";
@@ -24,6 +24,8 @@ interface ResultProps {
 
 const formatRate = (rate: number) => `${(rate * 100).toFixed(1)}%`;
 const formatShare = (share: number) => `${Math.round(share * 100)}%`;
+/** A rate to one decimal with a true minus sign. */
+const formatSigned = (rate: number) => formatRate(rate).replace("-", "−");
 /** A change as a signed whole percent with a true minus sign; "0%" for no change. */
 const formatChange = (change: number) => {
   const pct = Math.round(change * 100);
@@ -34,7 +36,10 @@ const formatYears = (years: number) => {
   return `${n} ${n === 1 ? "year" : "years"}`;
 };
 
-/** Guardrails income this far below the first year in a poor market gets a notice. */
+/**
+ * Dynamic spending and guardrails cut in steps that can add up without limit; income this far
+ * below the first year in a poor market gets a notice.
+ */
 const DEEP_CUT = -0.3;
 
 interface Row {
@@ -59,7 +64,7 @@ export default function Result({ portfolio, result, loading, invalidLabels = [] 
     );
   }
 
-  const { years, strategies } = result;
+  const { years, strategies, maxCutPct } = result;
   const money = (fraction: number) => formatCAD(fraction * portfolio);
   /** A dollar income with its change from the strategy's first-year amount. */
   const income = (fraction: number, s: StrategyResult) => (
@@ -78,6 +83,10 @@ export default function Result({ portfolio, result, loading, invalidLabels = [] 
         {
           label: `Markets in which the money lasts ${years} years`,
           value: (s) => formatShare(s.metrics.success),
+        },
+        {
+          label: `Markets in which it lasts and income stays within ${maxCutPct}% of the first year`,
+          value: (s) => formatShare(s.metrics.withinCut),
         },
       ],
     },
@@ -133,19 +142,25 @@ export default function Result({ portfolio, result, loading, invalidLabels = [] 
     },
   ];
 
-  const guardrails = strategies.find((s) => s.key === "guardrails");
-  const guardrailsPoorCut = guardrails
-    ? guardrails.metrics.lowestIncomePoor / guardrails.rate - 1
-    : 0;
-  const guardrailsMedianCut = guardrails
-    ? guardrails.metrics.lowestIncomeMedian / guardrails.rate - 1
-    : 0;
+  const lowestChange = (s: StrategyResult, lowest: number) => lowest / s.rate - 1;
+  const deepCutters = strategies.filter(
+    (s) =>
+      (s.key === "dynamicSpending" || s.key === "guardrails") &&
+      lowestChange(s, s.metrics.lowestIncomePoor) <= DEEP_CUT,
+  );
+  const deepCutNames = deepCutters
+    .map((s, i) => (i === 0 ? STRATEGY_LABELS[s.key] : STRATEGY_LABELS[s.key].toLowerCase()))
+    .join(" and ");
+
+  const variable = strategies.find((s) => s.key === "variablePercentage");
 
   const bondPct = 100 - result.equityPct;
   const comparedAt =
     result.rateMode === "same"
       ? `Every method starting at ${formatRate(strategies[0].rate)}`
-      : "Each method at its own safe rate";
+      : result.rateMode === "incomeSafe"
+        ? "Each method at its cut-limited safe rate"
+        : "Each method at its own safe rate";
 
   return (
     <Stack gap="lg">
@@ -154,31 +169,51 @@ export default function Result({ portfolio, result, loading, invalidLabels = [] 
       </JumpToResult>
 
       <Stack gap="xs">
-        <Eyebrow>{`Safe first-year withdrawal rate · ${result.equityPct}/${bondPct} · ${years} years · ${result.successRate}% success`}</Eyebrow>
+        <Eyebrow>{`Safe first-year withdrawal rate · ${result.equityPct}/${bondPct} · ${years} years · ${result.successRate}% success${result.returnModel === "historical" ? " · historical sequences" : ""}`}</Eyebrow>
         <FigureStrip>
           {strategies.map((s) => (
             <Figure
               key={s.key}
               label={STRATEGY_LABELS[s.key]}
               value={formatRate(s.safeRate)}
-              note={`${money(s.safeRate)} in year 1`}
+              note={`${formatRate(s.incomeSafeRate)} with cuts within ${maxCutPct}%`}
               tone={s.key === "constant" ? undefined : "accent"}
             />
           ))}
         </FigureStrip>
+        <Text size="xs" c="dimmed">
+          The large figure is the highest first-year rate at which the money lasts in{" "}
+          {result.successRate}% of simulated markets. The smaller one is the cut-limited safe rate:
+          income must also never fall more than {maxCutPct}% below the first year.
+          {variable?.safeRateSetByMethod && (
+            <>
+              {" "}
+              Variable percentage cannot run out, so its large figure is the rate the method gives
+              for {years} years at the median market&apos;s return,{" "}
+              {formatRate(result.medianReturn)} a year after inflation.
+            </>
+          )}
+        </Text>
       </Stack>
 
-      {guardrails && guardrailsPoorCut <= DEEP_CUT && (
+      {deepCutters.length > 0 && (
         <Notice
           tone="warn"
           icon={<IconAlertTriangle size={16} />}
-          title="Guardrails keeps the money going by cutting income"
+          title={`${deepCutNames} ${deepCutters.length === 1 ? "keeps" : "keep"} the money going by cutting income`}
         >
-          Starting at {formatRate(guardrails.rate)}, its income falls{" "}
-          {formatShare(-guardrailsMedianCut)} below the first year at some point in the median
-          market, and {formatShare(-guardrailsPoorCut)} in a poor one. Its cuts can repeat without
-          limit, so a high safe rate here is not a safe income. Set a largest total cut to see the
-          rate with a floor.
+          {deepCutters.map((s) => (
+            <Fragment key={s.key}>
+              {STRATEGY_LABELS[s.key]}, starting at {formatRate(s.rate)}, falls{" "}
+              {formatShare(-lowestChange(s, s.metrics.lowestIncomeMedian))} below its first-year
+              income at some point in the median market, and{" "}
+              {formatShare(-lowestChange(s, s.metrics.lowestIncomePoor))} in a poor one.{" "}
+            </Fragment>
+          ))}
+          {deepCutters.length === 1 ? "Its" : "Their"} cuts can add up without limit, so a high safe
+          rate here is not a safe income. The cut-limited safe rate is the one to compare.
+          {deepCutters.some((s) => s.key === "guardrails") &&
+            " A largest total cut gives guardrails a floor."}
         </Notice>
       )}
 
@@ -228,10 +263,25 @@ export default function Result({ portfolio, result, loading, invalidLabels = [] 
           in 10 turns out worse. Strong market: 1 in 10 turns out better. Cuts and lows count only
           the years paid in full; markets in which the money runs out are counted in the first
           group.
+          {variable?.assumedReturn != null && (
+            <>
+              {" "}
+              Variable percentage plans to use up the portfolio by the last year; starting at{" "}
+              {formatRate(variable.rate)}, it plans on a return of{" "}
+              {formatSigned(variable.assumedReturn)} a year after inflation.
+            </>
+          )}
         </Text>
       </Stack>
 
       <IncomeChart result={result} portfolio={portfolio} />
+
+      {result.correlationClamped && (
+        <Notice tone="warn" icon={<IconAlertTriangle size={16} />} title="Correlation adjusted">
+          With these variance ratios the stock-bond correlation can&apos;t be matched exactly, so
+          the model caps the yearly shock correlation at ±0.99. Treat the results as approximate.
+        </Notice>
+      )}
 
       {result.flooredYears > 0 && (
         <Notice tone="warn" icon={<IconAlertTriangle size={16} />} title="Returns floored at −100%">
@@ -244,9 +294,8 @@ export default function Result({ portfolio, result, loading, invalidLabels = [] 
 
       <Text size="xs" c="dimmed">
         Income here is the withdrawal from the portfolio only, before tax, in today&apos;s dollars.
-        It excludes CPP, OAS and pensions, and fees are not deducted. The safe rate is the highest
-        first-year withdrawal, as a % of the starting portfolio, at which the money lasts in{" "}
-        {result.successRate}% of simulated markets.
+        It excludes CPP, OAS and pensions, and fees are not deducted. Rates are the first-year
+        withdrawal as a % of the starting portfolio.
       </Text>
     </Stack>
   );

@@ -29,6 +29,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Method names wrap, so five method columns still leave room for the measure labels. */
+th.cell {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
 /* The change from the first-year amount, after a dollar figure. */
 .change {
   color: var(--pf-muted);
@@ -47,10 +53,10 @@
   color: var(--pf-muted);
 }
 
-/* Chart panels: one per method, on a shared income axis. */
+/* Chart panels: one per method, on a shared income axis; three to a row beside the form. */
 .panels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   gap: 1rem 0.5rem;
 }
 

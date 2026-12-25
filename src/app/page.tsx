@@ -64,7 +64,7 @@ const TOOLS: Tool[] = [
   {
     title: "Withdrawal Strategies",
     description:
-      "Compare level and flexible retirement withdrawals: constant dollar, floor and ceiling, and guardrails.",
+      "Compare level and flexible retirement withdrawals: constant dollar, floor and ceiling, dynamic spending, guardrails and variable percentage.",
     href: "/withdrawal-strategies",
     status: "preview",
   },

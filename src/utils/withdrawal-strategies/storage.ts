@@ -51,13 +51,17 @@ export function loadOptions(): WithdrawalOptions {
     const parsed = JSON.parse(raw) as Partial<Record<keyof WithdrawalOptions, unknown>>;
     return {
       rateMode:
-        parsed.rateMode === "safe" || parsed.rateMode === "same"
+        parsed.rateMode === "safe" || parsed.rateMode === "incomeSafe" || parsed.rateMode === "same"
           ? parsed.rateMode
           : DEFAULT_OPTIONS.rateMode,
       skipInflationRaise:
         typeof parsed.skipInflationRaise === "boolean"
           ? parsed.skipInflationRaise
           : DEFAULT_OPTIONS.skipInflationRaise,
+      returnModel:
+        parsed.returnModel === "simulated" || parsed.returnModel === "historical"
+          ? parsed.returnModel
+          : DEFAULT_OPTIONS.returnModel,
     };
   } catch {
     return { ...DEFAULT_OPTIONS };

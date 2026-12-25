@@ -1,5 +1,6 @@
 import { CMA } from "@/utils/allocations";
 import { SUCCESS_RATE_PRESETS } from "@/utils/retirement/presets";
+import { DEFAULTS as SWR_DEFAULTS } from "@/utils/swr/presets";
 import type { StrategyKey, WithdrawalOptions } from "./types";
 
 export { SUCCESS_RATE_PRESETS };
@@ -25,10 +26,19 @@ export const DEFAULTS = {
   successRate: 90,
   /** First-year withdrawal rate used when every strategy starts at the same rate, %. */
   startRate: 4,
+  /**
+   * Deepest fall in income below the first-year amount that still counts as safe, %. A yardstick
+   * for the cut-limited safe rate, not part of any rule.
+   */
+  maxCutPct: 20,
   /** Floor and ceiling: lowest income, as a % cut from the first-year amount. */
   floorPct: 15,
   /** Floor and ceiling: highest income, as a % raise on the first-year amount. */
   ceilingPct: 20,
+  /** Dynamic spending: largest raise from one year to the next, % (Vanguard uses 5). */
+  dynamicRaisePct: 5,
+  /** Dynamic spending: largest cut from one year to the next, % (Vanguard uses 2.5). */
+  dynamicCutPct: 2.5,
   /** Guardrails: how far the withdrawal's share of the portfolio may drift from the start, %. */
   guardBandPct: 20,
   /** Guardrails: size of each cut or raise, %. */
@@ -42,16 +52,24 @@ export const DEFAULTS = {
   bondReturn: CMA.bondReturn,
   bondVol: CMA.bondVol,
   inflationRate: 2.1,
+  /** Simulated model only: same-year stock-bond correlation and 10-year variance ratios. */
+  correlation: SWR_DEFAULTS.correlation,
+  stockVr: SWR_DEFAULTS.stockVr,
+  bondVr: SWR_DEFAULTS.bondVr,
 } as const;
 
 export const DEFAULT_OPTIONS: WithdrawalOptions = {
   rateMode: "safe",
   skipInflationRaise: true,
+  // The default of the Safe Withdrawal Rates tool, so the two pages agree out of the box.
+  returnModel: "simulated",
 };
 
 /** Display names, in the order the strategies are computed and shown. */
 export const STRATEGY_LABELS: Record<StrategyKey, string> = {
   constant: "Constant dollar",
   floorCeiling: "Floor and ceiling",
+  dynamicSpending: "Dynamic spending",
   guardrails: "Guardrails",
+  variablePercentage: "Variable percentage",
 };

@@ -147,7 +147,7 @@ export default function IncomeChart({
   result: WithdrawalResult;
   portfolio: number;
 }) {
-  // One income axis for all three panels, so their levels and spreads compare by eye.
+  // One income axis for every panel, so their levels and spreads compare by eye.
   const highest = Math.max(...result.strategies.flatMap((s) => s.income.p90)) * portfolio;
   const yTicks = niceTicks(0, Math.max(highest, 1), 6);
 

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/withdrawal-strategies" },
   title: "Withdrawal Strategies",
   description:
-    "Compare constant dollar, floor and ceiling, and guardrails retirement withdrawals: safe starting rate, income cuts, lifetime spending and money left.",
+    "Compare constant dollar, floor and ceiling, dynamic spending, guardrails and variable percentage retirement withdrawals: safe starting rate, income cuts, lifetime spending and money left.",
 };
 
 export default function WithdrawalStrategiesPage() {
@@ -16,7 +16,7 @@ export default function WithdrawalStrategiesPage() {
     <>
       <Header
         title="Withdrawal Strategies"
-        subtitle="Should your retirement income stay level or bend with the markets? Compare constant dollar, floor and ceiling, and guardrails over the same simulated markets."
+        subtitle="Should your retirement income stay level or bend with the markets? Compare constant dollar, floor and ceiling, dynamic spending, guardrails and variable percentage over the same simulated markets."
         showHomeLink
         eyebrow="08 / Withdrawals"
         status="preview"

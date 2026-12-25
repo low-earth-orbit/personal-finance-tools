@@ -8,6 +8,8 @@ import UserInputFormItem from "@/components/shared/UserInputFormItem";
 import FormResetButton from "@/components/shared/FormResetButton";
 import { fieldRowClasses } from "@/components/shared/fieldRow";
 import { formatCAD } from "@/utils/format";
+import { HISTORY_DYNAMICS } from "@/utils/swr/presets";
+import type { SwrReturnModel } from "@/utils/swr/types";
 import { SUCCESS_RATE_PRESETS } from "@/utils/withdrawal-strategies/presets";
 import { FIELD_CONSTRAINTS } from "@/utils/withdrawal-strategies/validation";
 import type {
@@ -56,6 +58,12 @@ export default function InputForm({
   onReset,
 }: InputFormProps) {
   const sameRate = options.rateMode === "same";
+  const rateSummary = sameRate
+    ? `${summaryValue(input.startRate)}% for all`
+    : options.rateMode === "incomeSafe"
+      ? `safe rates, cuts within ${summaryValue(input.maxCutPct)}%`
+      : "each method's safe rate";
+  const historical = options.returnModel === "historical";
   const isSameRate = (value: FieldValue, presetValue: number) =>
     typeof value === "number" && Math.abs(value - presetValue) < 0.001;
 
@@ -72,6 +80,9 @@ export default function InputForm({
       error: errors[key],
     };
   };
+
+  // Negative correlations are valid, so this field must accept a minus sign.
+  const correlation = { ...num("correlation"), allowNegative: true };
 
   const bondPct = isNumber(input.equityPct) ? 100 - input.equityPct : null;
   const mix = `${summaryValue(input.equityPct)}/${bondPct ?? "—"}`;
@@ -90,7 +101,7 @@ export default function InputForm({
     <>
       <Accordion
         multiple
-        defaultValue={["plan", "rate", "floor-ceiling", "guardrails"]}
+        defaultValue={["plan", "rate", "floor-ceiling", "dynamic-spending", "guardrails"]}
         variant="contained"
       >
         <Accordion.Item value="plan">
@@ -147,22 +158,21 @@ export default function InputForm({
         <Accordion.Item value="rate">
           <Accordion.Control>
             Starting withdrawal rate
-            <SectionSummary>
-              {sameRate ? `${summaryValue(input.startRate)}% for all` : "each method's safe rate"}
-            </SectionSummary>
+            <SectionSummary>{rateSummary}</SectionSummary>
           </Accordion.Control>
           <Accordion.Panel>
             <Stack gap={0}>
               <Stack gap={4} className={`${fieldRowClasses.frame} ${fieldRowClasses.block}`}>
                 <FieldHeader
                   label="Compare the methods at"
-                  description="Their own safe rates show how much more a flexible method lets you start with. The same rate shows what flexibility does to one starting income."
+                  description="Their own safe rates show how much more a flexible method lets you start with. The cut-limited safe rates also keep income within the acceptable cut. The same rate shows what flexibility does to one starting income."
                 />
                 <SegmentedControl
                   value={options.rateMode}
                   onChange={(value) => onOptionsChange({ ...options, rateMode: value as RateMode })}
                   data={[
-                    { value: "safe", label: "Each method's safe rate" },
+                    { value: "safe", label: "Safe rate" },
+                    { value: "incomeSafe", label: "Cut-limited safe rate" },
                     { value: "same", label: "The same rate" },
                   ]}
                   size="sm"
@@ -173,11 +183,17 @@ export default function InputForm({
                 <UserInputFormItem
                   {...num("startRate")}
                   label="Starting rate"
-                  labelHelperText="The first-year withdrawal as a % of the starting portfolio, used for all three methods."
+                  labelHelperText="The first-year withdrawal as a % of the starting portfolio, used for every method."
                   suffix="%"
                   additionalText={firstYear}
                 />
               )}
+              <UserInputFormItem
+                {...num("maxCutPct")}
+                label="Acceptable cut"
+                description="The furthest income may fall below the first-year amount. For the cut-limited safe rate, a market in which it falls further counts as failed."
+                suffix="%"
+              />
             </Stack>
           </Accordion.Panel>
         </Accordion.Item>
@@ -203,6 +219,34 @@ export default function InputForm({
                 {...num("ceilingPct")}
                 label="Ceiling"
                 description="The furthest income can rise above the first-year amount."
+                suffix="%"
+              />
+            </Stack>
+          </Accordion.Panel>
+        </Accordion.Item>
+
+        <Accordion.Item value="dynamic-spending">
+          <Accordion.Control>
+            Dynamic spending
+            <SectionSummary>{`+${summaryValue(input.dynamicRaisePct)}% / −${summaryValue(input.dynamicCutPct)}% a year`}</SectionSummary>
+          </Accordion.Control>
+          <Accordion.Panel>
+            <Stack gap={0}>
+              <Text size="xs" c="dimmed" className={fieldRowClasses.frame}>
+                Each year you take the starting rate times what the portfolio is worth now, but the
+                amount moves only so far from last year&apos;s. The defaults are Vanguard&apos;s
+                dynamic spending rule.
+              </Text>
+              <UserInputFormItem
+                {...num("dynamicRaisePct")}
+                label="Largest raise in a year"
+                description="The furthest income can rise above last year's amount."
+                suffix="%"
+              />
+              <UserInputFormItem
+                {...num("dynamicCutPct")}
+                label="Largest cut in a year"
+                description="The furthest income can fall below last year's amount. Cuts in later years add to it."
                 suffix="%"
               />
             </Stack>
@@ -302,6 +346,13 @@ export default function InputForm({
                 labelHelperText="Annual standard deviation of bond returns."
                 suffix="%"
               />
+              {!historical && (
+                <UserInputFormItem
+                  {...correlation}
+                  label="Stock-bond correlation"
+                  labelHelperText="Correlation between stock and bond returns in the same year."
+                />
+              )}
               <Stack gap={4}>
                 <UserInputFormItem {...num("inflationRate")} label="Inflation" suffix="%" />
                 {isNumber(input.inflationRate) &&
@@ -314,6 +365,59 @@ export default function InputForm({
                     </Warning>
                   )}
               </Stack>
+            </Stack>
+          </Accordion.Panel>
+        </Accordion.Item>
+
+        <Accordion.Item value="dynamics">
+          <Accordion.Control>
+            Return dynamics
+            <SectionSummary>
+              {historical
+                ? "historical sequences"
+                : `simulated · VR(10) ${summaryValue(input.stockVr)} stocks / ${summaryValue(input.bondVr)} bonds`}
+            </SectionSummary>
+          </Accordion.Control>
+          <Accordion.Panel>
+            <Stack gap={0}>
+              <Stack gap={4} className={`${fieldRowClasses.frame} ${fieldRowClasses.block}`}>
+                <FieldHeader
+                  label="Return model"
+                  description="Simulated draws each year from your inputs. Historical sequences replays runs of real years from 16 countries (1871–2020), rescaled to your returns and volatilities."
+                />
+                <SegmentedControl
+                  value={options.returnModel}
+                  onChange={(value) =>
+                    onOptionsChange({ ...options, returnModel: value as SwrReturnModel })
+                  }
+                  data={[
+                    { value: "simulated", label: "Simulated" },
+                    { value: "historical", label: "Historical sequences" },
+                  ]}
+                  size="sm"
+                  mt={6}
+                />
+              </Stack>
+              {historical ? (
+                <Text size="xs" c="dimmed" className={fieldRowClasses.frame}>
+                  History sets the stock-bond correlation ({HISTORY_DYNAMICS.correlation}) and the
+                  memory, VR(10): {HISTORY_DYNAMICS.stockVr} stocks, {HISTORY_DYNAMICS.bondVr}{" "}
+                  bonds.
+                </Text>
+              ) : (
+                <>
+                  <UserInputFormItem
+                    {...num("stockVr")}
+                    label="Stock VR(10)"
+                    description="Variance ratio over 10 years. Below 1: a bad decade tends to be followed by recovery. 1 means independent years."
+                  />
+                  <UserInputFormItem
+                    {...num("bondVr")}
+                    label="Bond VR(10)"
+                    description="Above 1: bond returns persist, so a bad decade tends to continue. 1 means independent years."
+                  />
+                </>
+              )}
             </Stack>
           </Accordion.Panel>
         </Accordion.Item>

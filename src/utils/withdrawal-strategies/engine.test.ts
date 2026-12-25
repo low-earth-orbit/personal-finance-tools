@@ -1,21 +1,31 @@
 import { describe, expect, it } from "vitest";
 import {
+  amortizationRate,
   buildRules,
   computeWithdrawalComparison,
+  dynamicSpendingWithdrawal,
   floorCeilingWithdrawal,
   generatePortfolioPaths,
   guardrailsWithdrawal,
+  impliedReturn,
   incomeBands,
+  medianCompoundReturn,
   percentile,
   safeRate,
   simulate,
   successShare,
   summarize,
+  variablePercentageSchedule,
   type PortfolioPaths,
 } from "./engine";
 import { DEFAULT_OPTIONS, DEFAULTS } from "./presets";
 import type { StrategyKey, StrategyRule, WithdrawalInput, WithdrawalOptions } from "./types";
-import { SWR_ALLOCATIONS, generateHistoricalPaths, swrFromPaths } from "@/utils/swr/engine";
+import {
+  SWR_ALLOCATIONS,
+  computeSwrTable,
+  generateHistoricalPaths,
+  swrFromPaths,
+} from "@/utils/swr/engine";
 import { DEFAULTS as SWR_DEFAULTS } from "@/utils/swr/presets";
 
 const input: WithdrawalInput = { ...DEFAULTS };
@@ -35,6 +45,8 @@ const GUARDRAILS_FULL: StrategyRule = {
   skipInflationRaise: true,
   noCutLastYears: 15,
 };
+const VARIABLE: StrategyRule = { kind: "variablePercentage" };
+const DYNAMIC: StrategyRule = { kind: "dynamicSpending", yearlyCut: 0.025, yearlyRaise: 0.05 };
 
 /** One market with the same real return every year. */
 const flat = (years: number, value = 0): PortfolioPaths => ({
@@ -57,6 +69,18 @@ describe("withdrawal rules", () => {
     expect(floorCeilingWithdrawal(3_000_000, FIRST, RATE, 0.15, 0.2)).toBeCloseTo(84_000, 6);
   });
 
+  it("dynamic spending takes the rate within the limits on last year's amount", () => {
+    // 3.5% of the portfolio, held to 2.5% below and 5% above last year's $70,000.
+    expect(dynamicSpendingWithdrawal(FIRST, 2_040_000, RATE, 0.025, 0.05)).toBeCloseTo(71_400, 6);
+    expect(dynamicSpendingWithdrawal(FIRST, 1_600_000, RATE, 0.025, 0.05)).toBeCloseTo(68_250, 6);
+    expect(dynamicSpendingWithdrawal(FIRST, 3_000_000, RATE, 0.025, 0.05)).toBeCloseTo(73_500, 6);
+    // The limits follow income: a second bad year cuts from the lower amount.
+    expect(dynamicSpendingWithdrawal(68_250, 1_500_000, RATE, 0.025, 0.05)).toBeCloseTo(
+      66_543.75,
+      6,
+    );
+  });
+
   it("guardrails cut, hold and raise", () => {
     // Shares of 4.5% (cut), 3.7% (hold) and 2.7% (raise) against 4.2% and 2.8% guardrails.
     expect(guardrailsWithdrawal(FIRST, FIRST / 0.045, RATE, 0.2, 0.1)).toBeCloseTo(63_000, 6);
@@ -67,6 +91,62 @@ describe("withdrawal rules", () => {
   it("guardrails can be told not to cut, and cut an empty portfolio without dividing", () => {
     expect(guardrailsWithdrawal(FIRST, 1_000_000, RATE, 0.2, 0.1, false)).toBe(FIRST);
     expect(guardrailsWithdrawal(1, 0, RATE, 0.2, 0.1)).toBeCloseTo(0.9, 12);
+  });
+});
+
+describe("variable percentage", () => {
+  it("takes an equal share of the years left when it plans on no growth", () => {
+    expect(amortizationRate(0, 30)).toBeCloseTo(1 / 30, 12);
+    expect(amortizationRate(0, 1)).toBe(1);
+    // Continuous through zero.
+    expect(amortizationRate(1e-7, 30)).toBeCloseTo(1 / 30, 6);
+  });
+
+  it("plans a higher share for a higher return and for fewer years", () => {
+    expect(amortizationRate(0.03, 30)).toBeGreaterThan(amortizationRate(0.01, 30));
+    expect(amortizationRate(0.03, 20)).toBeGreaterThan(amortizationRate(0.03, 30));
+    // One year left: everything, allowing for the mid-year withdrawal.
+    expect(amortizationRate(0.03, 1)).toBeCloseTo(1.03 / 1.015, 12);
+  });
+
+  it("recovers the return behind a starting rate", () => {
+    for (const growth of [-0.02, 0, 0.0333, 0.08]) {
+      expect(impliedReturn(amortizationRate(growth, 30), 30)).toBeCloseTo(growth, 7);
+    }
+    const schedule = variablePercentageSchedule(0.04, 30);
+    expect(schedule).toHaveLength(30);
+    expect(schedule[0]).toBe(0.04);
+    const growth = impliedReturn(0.04, 30);
+    expect(schedule[10]).toBeCloseTo(amortizationRate(growth, 20), 12);
+    for (let t = 1; t < 30; t++) expect(schedule[t]).toBeGreaterThan(schedule[t - 1]);
+  });
+
+  it("pays a level income and uses up the portfolio when the market gives the planned return", () => {
+    const run = simulate(flat(20, 0.03), VARIABLE, amortizationRate(0.03, 20), 0.021);
+    for (const paid of run.spending) expect(paid).toBeCloseTo(run.rate, 9);
+    expect(run.fundedYears[0]).toBe(20);
+    expect(run.balance[0]).toBeCloseTo(0, 9);
+  });
+
+  it("follows the market and takes what is left in the last year without failing", () => {
+    const falling = simulate(flat(10, -0.1), VARIABLE, 0.08, 0.021);
+    for (let t = 1; t < 9; t++) expect(falling.spending[t]).toBeLessThan(falling.spending[t - 1]);
+    expect(falling.fundedYears[0]).toBe(10);
+    expect(falling.balance[0]).toBe(0);
+    expect(falling.spending[9]).toBeGreaterThan(0);
+    expect(successShare(flat(10, -0.1), VARIABLE, 0.08, 0.021)).toBe(1);
+
+    // A market better than planned leaves nothing behind either.
+    const rising = simulate(flat(10, 0.2), VARIABLE, 0.08, 0.021);
+    for (let t = 1; t < 10; t++) expect(rising.spending[t]).toBeGreaterThan(rising.spending[t - 1]);
+    expect(rising.balance[0]).toBe(0);
+  });
+
+  it("lasts in every market, whatever the starting rate", () => {
+    const portfolio = generatePortfolioPaths(input, 400);
+    for (const rate of [0.02, 0.05, 0.15]) {
+      expect(successShare(portfolio, VARIABLE, rate, 0.021)).toBe(1);
+    }
   });
 });
 
@@ -121,12 +201,17 @@ describe("simulate", () => {
     }
   });
 
-  it("agrees with successShare on which markets last", () => {
+  it("agrees with successShare on which markets last, with and without a cut limit", () => {
     const portfolio = generatePortfolioPaths(input, 400);
-    for (const rule of [CONSTANT, FLOOR_CEILING, GUARDRAILS, GUARDRAILS_FULL]) {
+    for (const rule of [CONSTANT, FLOOR_CEILING, GUARDRAILS, GUARDRAILS_FULL, VARIABLE]) {
       const run = simulate(portfolio, rule, 0.045, 0.021);
       const lasted = Array.from(run.fundedYears).filter((y) => y === portfolio.years).length;
       expect(successShare(portfolio, rule, 0.045, 0.021)).toBe(lasted / portfolio.paths);
+      for (const maxCut of [0.1, 0.2, 0.4]) {
+        expect(successShare(portfolio, rule, 0.045, 0.021, maxCut)).toBe(
+          summarize(run, maxCut).withinCut,
+        );
+      }
     }
   });
 });
@@ -143,7 +228,7 @@ describe("percentile", () => {
 
 describe("summarize", () => {
   it("shows no variation for constant dollar", () => {
-    const m = summarize(simulate(generatePortfolioPaths(input, 400), CONSTANT, 0.03, 0.021));
+    const m = summarize(simulate(generatePortfolioPaths(input, 400), CONSTANT, 0.03, 0.021), 0.2);
     expect(m.cutYears).toBe(0);
     expect(m.raiseYears).toBe(0);
     expect(m.belowFirstYears).toBe(0);
@@ -154,7 +239,7 @@ describe("summarize", () => {
   });
 
   it("counts cuts and years below the first year", () => {
-    const m = summarize(simulate(flat(10, -0.12), GUARDRAILS, 0.04, 0.021));
+    const m = summarize(simulate(flat(10, -0.12), GUARDRAILS, 0.04, 0.021), 0.2);
     expect(m.cutYears).toBeGreaterThan(0.7);
     expect(m.raiseYears).toBe(0);
     expect(m.everDown30).toBe(1);
@@ -162,9 +247,21 @@ describe("summarize", () => {
     expect(m.biggestDropPoor).toBeCloseTo(-0.1, 10);
   });
 
+  it("counts a market as within the cut only if the money lasts and income holds", () => {
+    // Guardrails in a falling market: three 10% cuts take income 27% below the first year.
+    const run = simulate(flat(10, -0.12), GUARDRAILS, 0.04, 0.021);
+    expect(run.fundedYears[0]).toBe(10);
+    const lowest = Math.min(...run.spending) / 0.04 - 1;
+    expect(summarize(run, -lowest + 0.01).withinCut).toBe(1);
+    expect(summarize(run, -lowest - 0.01).withinCut).toBe(0);
+    // Constant dollar never cuts, but a market in which it runs out is not within any cut.
+    expect(summarize(simulate(flat(25), CONSTANT, 0.05, 0.021), 0.9).withinCut).toBe(0);
+    expect(summarize(simulate(flat(25), CONSTANT, 0.03, 0.021), 0.05).withinCut).toBe(1);
+  });
+
   it("does not read a failed market's last payment as a cut", () => {
     const run = simulate(flat(25), CONSTANT, 0.05, 0.021);
-    const m = summarize(run);
+    const m = summarize(run, 0.2);
     expect(m.success).toBe(0);
     expect(m.cutYears).toBe(0);
     expect(m.lowestIncomeMedian).toBeCloseTo(0.05, 12);
@@ -180,9 +277,68 @@ describe("summarize", () => {
   });
 });
 
+describe("dynamic spending", () => {
+  const markets = generatePortfolioPaths(input, 400);
+
+  it("is constant dollar when the amount may not move", () => {
+    const frozen: StrategyRule = { kind: "dynamicSpending", yearlyCut: 0, yearlyRaise: 0 };
+    const run = simulate(markets, frozen, 0.045, 0.021);
+    const constant = simulate(markets, CONSTANT, 0.045, 0.021);
+    expect(Array.from(run.spending)).toEqual(Array.from(constant.spending));
+    expect(Array.from(run.fundedYears)).toEqual(Array.from(constant.fundedYears));
+  });
+
+  it("is a fixed percentage of the portfolio when the limits never bind", () => {
+    const free: StrategyRule = { kind: "dynamicSpending", yearlyCut: 1, yearlyRaise: 1e6 };
+    const fixed: StrategyRule = { kind: "floorCeiling", floor: 1, ceiling: 1e6 };
+    const run = simulate(markets, free, 0.045, 0.021);
+    const reference = simulate(markets, fixed, 0.045, 0.021);
+    for (let i = 0; i < run.spending.length; i++) {
+      expect(run.spending[i]).toBeCloseTo(reference.spending[i], 12);
+    }
+  });
+
+  it("never moves income further than the limits in a year it pays in full", () => {
+    const run = simulate(markets, DYNAMIC, 0.05, 0.021);
+    let cuts = 0;
+    let raises = 0;
+    for (let p = 0; p < run.paths; p++) {
+      for (let t = 1; t < run.fundedYears[p]; t++) {
+        const change = run.spending[p * run.years + t] / run.spending[p * run.years + t - 1] - 1;
+        expect(change).toBeGreaterThan(-0.025 - 1e-12);
+        expect(change).toBeLessThan(0.05 + 1e-12);
+        if (change < -0.0249) cuts++;
+        if (change > 0.0499) raises++;
+      }
+    }
+    // Both limits bind somewhere.
+    expect(cuts).toBeGreaterThan(0);
+    expect(raises).toBeGreaterThan(0);
+    expect(summarize(run, 0.2).biggestDropPoor).toBeCloseTo(-0.025, 9);
+  });
+
+  it("agrees between the stored run and the success count, with and without a cut limit", () => {
+    for (const rate of [0.03, 0.05, 0.07]) {
+      const metrics = summarize(simulate(markets, DYNAMIC, rate, 0.021), 0.2);
+      expect(successShare(markets, DYNAMIC, rate, 0.021)).toBe(metrics.success);
+      expect(successShare(markets, DYNAMIC, rate, 0.021, 0.2)).toBe(metrics.withinCut);
+    }
+  });
+});
+
 describe("buildRules", () => {
   it("turns the percent inputs into fractions and 100% into no cut limit", () => {
-    const [constant, floorCeiling, guardrails] = buildRules(input, DEFAULT_OPTIONS);
+    const rules = buildRules(input, DEFAULT_OPTIONS);
+    expect(rules.map((r) => r.key)).toEqual([
+      "constant",
+      "floorCeiling",
+      "dynamicSpending",
+      "guardrails",
+      "variablePercentage",
+    ]);
+    const [constant, floorCeiling, dynamic, guardrails, variable] = rules;
+    expect(dynamic.rule).toEqual({ kind: "dynamicSpending", yearlyCut: 0.025, yearlyRaise: 0.05 });
+    expect(variable.rule).toEqual({ kind: "variablePercentage" });
     expect(constant).toEqual({ key: "constant", rule: { kind: "constant" } });
     expect(floorCeiling.rule).toEqual({ kind: "floorCeiling", floor: 0.15, ceiling: 0.2 });
     expect(guardrails.rule).toEqual({
@@ -193,33 +349,227 @@ describe("buildRules", () => {
       noCutLastYears: 15,
       cutLimit: null,
     });
-    const limited = buildRules({ ...input, guardCutLimitPct: 25 }, DEFAULT_OPTIONS)[2].rule;
+    const limited = buildRules({ ...input, guardCutLimitPct: 25 }, DEFAULT_OPTIONS).find(
+      (r) => r.key === "guardrails",
+    )!.rule;
     expect(limited).toMatchObject({ cutLimit: 0.25 });
   });
 });
 
+describe("generatePortfolioPaths", () => {
+  it.each(["simulated", "historical"] as const)(
+    "reuses the first years of the same %s markets for a shorter retirement",
+    (returnModel) => {
+      const long = generatePortfolioPaths({ ...input, years: 30 }, 50, returnModel);
+      const short = generatePortfolioPaths({ ...input, years: 12 }, 50, returnModel);
+      expect(short.returns).toHaveLength(50 * 12);
+      for (let p = 0; p < 50; p++) {
+        expect(Array.from(short.returns.subarray(p * 12, p * 12 + 12))).toEqual(
+          Array.from(long.returns.subarray(p * 30, p * 30 + 12)),
+        );
+      }
+    },
+  );
+
+  it("uses the correlation and VR(10) inputs in the simulated model only", () => {
+    const changed = { ...input, correlation: -0.2, stockVr: 1.4, bondVr: 0.8 };
+    expect(generatePortfolioPaths(changed, 50, "historical").returns).toEqual(
+      generatePortfolioPaths(input, 50, "historical").returns,
+    );
+    expect(generatePortfolioPaths(changed, 50, "simulated").returns).not.toEqual(
+      generatePortfolioPaths(input, 50, "simulated").returns,
+    );
+  });
+
+  it("reports what each model had to adjust", () => {
+    const simulated = generatePortfolioPaths(input, 50, "simulated");
+    expect(simulated.flooredYears).toBe(0);
+    expect(simulated.correlationClamped).toBe(false);
+    // A correlation these variance ratios cannot reach caps the shock correlation.
+    const extreme = { ...input, correlation: 0.9, stockVr: 0.5, bondVr: 3 };
+    expect(generatePortfolioPaths(extreme, 50, "simulated").correlationClamped).toBe(true);
+    const stretched = generatePortfolioPaths({ ...input, stockVol: 40 }, 50, "historical");
+    expect(stretched.flooredYears).toBeGreaterThan(0);
+    expect(stretched.correlationClamped).toBe(false);
+  });
+});
+
 describe("computeWithdrawalComparison", () => {
+  const HISTORICAL: WithdrawalOptions = { ...DEFAULT_OPTIONS, returnModel: "historical" };
+  // The default model is the simulated one.
   const result = computeWithdrawalComparison(input, DEFAULT_OPTIONS);
+  const history = computeWithdrawalComparison(input, HISTORICAL);
   const simple: WithdrawalOptions = { ...DEFAULT_OPTIONS, skipInflationRaise: false };
 
-  it("reproduces the Python comparison at the defaults", () => {
+  it("reproduces the Python comparison on historical sequences", () => {
     // analysis/retirement/withdrawal_strategies.py, 20,000 paths: 3.79 / 4.35 / 5.81.
-    expect(strategy(result, "constant").safeRate * 100).toBeCloseTo(3.79, 1);
-    expect(strategy(result, "floorCeiling").safeRate * 100).toBeCloseTo(4.35, 1);
-    expect(Math.abs(strategy(result, "guardrails").safeRate * 100 - 5.81)).toBeLessThan(0.15);
-    for (const s of result.strategies) {
+    expect(history.returnModel).toBe("historical");
+    expect(strategy(history, "constant").safeRate * 100).toBeCloseTo(3.79, 1);
+    expect(strategy(history, "floorCeiling").safeRate * 100).toBeCloseTo(4.35, 1);
+    expect(Math.abs(strategy(history, "guardrails").safeRate * 100 - 5.81)).toBeLessThan(0.15);
+    for (const s of history.strategies) {
       expect(s.rate).toBe(s.safeRate);
+      expect(s.income.p50).toHaveLength(30);
+      // Variable percentage has no rate to search for; the others sit on the target.
+      if (s.safeRateSetByMethod) continue;
       expect(s.metrics.success).toBeGreaterThanOrEqual(0.9);
       expect(s.metrics.success).toBeLessThan(0.902);
-      expect(s.income.p50).toHaveLength(30);
     }
   });
 
+  it("reproduces the Python cut-limited safe rates", () => {
+    // The same script: money lasts, and income is never more than 20% below the first year.
+    // Historical sequences 3.79 / 4.35 / 1.70; independent years 3.90 / 4.48 / 1.93.
+    expect(history.maxCutPct).toBe(20);
+    expect(strategy(history, "constant").incomeSafeRate).toBe(
+      strategy(history, "constant").safeRate,
+    );
+    expect(strategy(history, "floorCeiling").incomeSafeRate).toBe(
+      strategy(history, "floorCeiling").safeRate,
+    );
+    expect(Math.abs(strategy(history, "guardrails").incomeSafeRate * 100 - 1.7)).toBeLessThan(0.15);
+    const iid = computeWithdrawalComparison({ ...input, stockVr: 1, bondVr: 1 }, DEFAULT_OPTIONS);
+    expect(Math.abs(strategy(iid, "guardrails").incomeSafeRate * 100 - 1.93)).toBeLessThan(0.15);
+    // --max-cut 0.3: 2.86.
+    const wider = computeWithdrawalComparison({ ...input, maxCutPct: 30 }, HISTORICAL);
+    expect(Math.abs(strategy(wider, "guardrails").incomeSafeRate * 100 - 2.86)).toBeLessThan(0.15);
+  });
+
+  it("finds cut-limited safe rates that sit on the success target", () => {
+    const incomeSafe = computeWithdrawalComparison(input, {
+      ...DEFAULT_OPTIONS,
+      rateMode: "incomeSafe",
+    });
+    expect(incomeSafe.rateMode).toBe("incomeSafe");
+    for (const s of incomeSafe.strategies) {
+      expect(s.rate).toBe(s.incomeSafeRate);
+      expect(s.incomeSafeRate).toBe(strategy(result, s.key).incomeSafeRate);
+      expect(s.metrics.withinCut).toBeGreaterThanOrEqual(0.9);
+      expect(s.metrics.withinCut).toBeLessThan(0.902);
+    }
+    // In the poor market income is held to the cut, for the methods the limit binds on.
+    for (const key of ["dynamicSpending", "guardrails", "variablePercentage"] as const) {
+      const s = strategy(incomeSafe, key);
+      expect(s.incomeSafeRate).toBeLessThan(strategy(result, key).safeRate - 0.01);
+      // The 10th percentile is interpolated across the boundary, hence the small allowance.
+      expect(s.metrics.lowestIncomePoor / s.rate).toBeGreaterThan(0.799);
+    }
+  });
+
+  it("gives a rule with its own floor inside the cut the same two safe rates", () => {
+    const options = { paths: 2_000 };
+    const limited = computeWithdrawalComparison(
+      { ...input, guardCutLimitPct: 20 },
+      DEFAULT_OPTIONS,
+      options,
+    );
+    expect(strategy(limited, "guardrails").incomeSafeRate).toBe(
+      strategy(limited, "guardrails").safeRate,
+    );
+    // A floor deeper than the acceptable cut is no longer enough.
+    const deepFloor = computeWithdrawalComparison(
+      { ...input, floorPct: 25 },
+      DEFAULT_OPTIONS,
+      options,
+    );
+    expect(strategy(deepFloor, "floorCeiling").incomeSafeRate).toBeLessThan(
+      strategy(deepFloor, "floorCeiling").safeRate - 0.01,
+    );
+    // A wider acceptable cut never lowers a cut-limited rate.
+    const wider = computeWithdrawalComparison(
+      { ...input, maxCutPct: 40 },
+      DEFAULT_OPTIONS,
+      options,
+    );
+    const base = computeWithdrawalComparison(input, DEFAULT_OPTIONS, options);
+    for (const s of wider.strategies) {
+      expect(s.incomeSafeRate).toBeGreaterThanOrEqual(strategy(base, s.key).incomeSafeRate);
+    }
+  });
+
+  it("places dynamic spending between floor and ceiling and guardrails at the defaults", () => {
+    // Web engine only (no Python counterpart): 5.06% simulated, 4.91% on historical sequences.
+    for (const [comparison, expected] of [
+      [result, 5.06],
+      [history, 4.91],
+    ] as const) {
+      const dynamic = strategy(comparison, "dynamicSpending");
+      expect(Math.abs(dynamic.safeRate * 100 - expected)).toBeLessThan(0.05);
+      expect(dynamic.safeRate).toBeGreaterThan(strategy(comparison, "floorCeiling").safeRate);
+      expect(dynamic.safeRate).toBeLessThan(strategy(comparison, "guardrails").safeRate);
+      // Small yearly cuts add up: half the first-year income is gone in a poor market.
+      expect(dynamic.metrics.biggestDropPoor).toBeCloseTo(-0.025, 9);
+      expect(dynamic.metrics.lowestIncomePoor / dynamic.rate).toBeLessThan(0.55);
+      expect(dynamic.incomeSafeRate).toBeLessThan(strategy(comparison, "constant").safeRate);
+    }
+  });
+
+  it("starts variable percentage at the rate the method gives for the median market", () => {
+    const variable = strategy(result, "variablePercentage");
+    expect(result.medianReturn).toBe(medianCompoundReturn(generatePortfolioPaths(input)));
+    expect(result.medianReturn * 100).toBeCloseTo(3.3, 1);
+    expect(variable.safeRateSetByMethod).toBe(true);
+    expect(variable.safeRate).toBe(amortizationRate(result.medianReturn, 30));
+    expect(variable.assumedReturn).toBeCloseTo(result.medianReturn, 9);
+    // It never runs out, spends the portfolio down, and its income moves with the market.
+    expect(variable.metrics.success).toBe(1);
+    expect(variable.metrics.leftMedian).toBe(0);
+    expect(variable.metrics.leftStrong).toBe(0);
+    expect(variable.metrics.lowestIncomePoor / variable.rate).toBeLessThan(0.7);
+    // Level in the median market, to within a few percent of the first year.
+    expect(variable.income.p50[14] / variable.rate).toBeGreaterThan(0.95);
+    expect(variable.income.p50[14] / variable.rate).toBeLessThan(1.05);
+    for (const s of result.strategies) {
+      if (s.key !== "variablePercentage") {
+        expect(s.safeRateSetByMethod).toBe(false);
+        expect(s.assumedReturn).toBeNull();
+      }
+    }
+  });
+
+  it("reproduces the Python comparison with independent years", () => {
+    // The same script with --model iid: 3.90 / 4.49 / 6.08. A VR(10) of 1 is no memory.
+    const iid = computeWithdrawalComparison({ ...input, stockVr: 1, bondVr: 1 }, DEFAULT_OPTIONS);
+    expect(iid.returnModel).toBe("simulated");
+    expect(strategy(iid, "constant").safeRate * 100).toBeCloseTo(3.9, 1);
+    expect(strategy(iid, "floorCeiling").safeRate * 100).toBeCloseTo(4.49, 1);
+    expect(Math.abs(strategy(iid, "guardrails").safeRate * 100 - 6.08)).toBeLessThan(0.15);
+  });
+
   it("matches the SWR tool's historical table for constant dollar", () => {
-    const history = generateHistoricalPaths({ ...SWR_DEFAULTS }, 10_000, 30);
+    const paths = generateHistoricalPaths({ ...SWR_DEFAULTS }, 10_000, 30);
     const row = SWR_ALLOCATIONS.findIndex((a) => a.label === "60/40");
-    const swr = swrFromPaths(history, 0.9, [30])[row][0];
-    expect(strategy(result, "constant").safeRate).toBeCloseTo(swr, 4);
+    const swr = swrFromPaths(paths, 0.9, [30])[row][0];
+    expect(strategy(history, "constant").safeRate).toBeCloseTo(swr, 4);
+  });
+
+  it("matches the SWR tool's simulated table for constant dollar", () => {
+    // The table as the SWR page computes it, from its own defaults (the same correlation and VRs).
+    const table = computeSwrTable({ ...SWR_DEFAULTS });
+    const cell = (label: string, years: number) =>
+      table.rates[table.allocations.findIndex((a) => a.label === label)][
+        table.horizons.indexOf(years)
+      ];
+    expect(strategy(result, "constant").safeRate).toBeCloseTo(cell("60/40", 30), 4);
+    const other = computeWithdrawalComparison(
+      { ...input, equityPct: 80, years: 45 },
+      DEFAULT_OPTIONS,
+    );
+    expect(strategy(other, "constant").safeRate).toBeCloseTo(cell("80/20", 45), 4);
+  });
+
+  it("responds to the variance ratios in the simulated model", () => {
+    // Persistent bond returns widen long-run outcomes, so an all-bond portfolio supports less.
+    const bonds = { ...input, equityPct: 0 };
+    const persistent = computeWithdrawalComparison({ ...bonds, bondVr: 2.5 }, DEFAULT_OPTIONS, {
+      paths: 2_000,
+    });
+    const memoryless = computeWithdrawalComparison({ ...bonds, bondVr: 1 }, DEFAULT_OPTIONS, {
+      paths: 2_000,
+    });
+    expect(strategy(persistent, "constant").safeRate).toBeLessThan(
+      strategy(memoryless, "constant").safeRate - 0.002,
+    );
   });
 
   it("shows the cost of the flexible rules at their safe rates", () => {
@@ -252,6 +602,11 @@ describe("computeWithdrawalComparison", () => {
     );
     expect(same.rateMode).toBe("same");
     for (const s of same.strategies) expect(s.rate).toBeCloseTo(0.035, 12);
+    // Variable percentage starts there too, by planning on the return that gives that rate.
+    expect(strategy(same, "variablePercentage").assumedReturn).toBeCloseTo(
+      impliedReturn(0.035, 30),
+      12,
+    );
     // Flexibility lowers the failure rate at the same starting point.
     expect(strategy(same, "floorCeiling").metrics.success).toBeGreaterThan(
       strategy(same, "constant").metrics.success,

@@ -1,6 +1,7 @@
-import { generateHistoricalPaths } from "@/utils/swr/engine";
-import { DEFAULTS as SWR_DEFAULTS } from "@/utils/swr/presets";
-import { POOR_MARKET_PERCENTILE, WITHDRAWAL_PATHS } from "./presets";
+import { generateAssetPaths, generateHistoricalPaths } from "@/utils/swr/engine";
+import { DEFAULTS as SWR_DEFAULTS, SWR_HORIZONS } from "@/utils/swr/presets";
+import type { SwrInput, SwrReturnModel } from "@/utils/swr/types";
+import { DEFAULT_OPTIONS, POOR_MARKET_PERCENTILE, WITHDRAWAL_PATHS } from "./presets";
 import type {
   IncomeBands,
   StrategyKey,
@@ -13,20 +14,27 @@ import type {
 } from "./types";
 
 /**
- * Withdrawal strategies compared over the same markets: constant dollar, floor and ceiling, and
- * guardrails. A port of `analysis/retirement/withdrawal_strategies.py`; see
+ * Withdrawal strategies compared over the same markets: constant dollar, floor and ceiling,
+ * dynamic spending, guardrails and variable percentage. Constant dollar, floor and ceiling and
+ * guardrails are a port of `analysis/retirement/withdrawal_strategies.py`; see
  * `docs/withdrawal-strategies/methodology.md`.
  *
  * Everything is in real (inflation-adjusted) dollars per $1 of starting portfolio. Every strategy
  * takes `rate` in year 1. The balance recursion is the mid-year one of the SWR engines:
  * B' = B(1 + r) - W(1 + r/2). A market fails when the balance reaches zero: the last, partial
- * withdrawal is paid and income is zero from then on.
+ * withdrawal is paid and income is zero from then on. Variable percentage is the exception in its
+ * last year, when it takes whatever is left: using up the portfolio is the plan.
  */
 
 const TOLERANCE = 1e-9;
 const SAFE_RATE_MIN = 0.001;
 const SAFE_RATE_MAX = 0.5;
 const SAFE_RATE_ITERATIONS = 26;
+/** Range searched for the real return behind a variable-percentage starting rate. */
+const RETURN_MIN = -0.9;
+const RETURN_MAX = 3;
+/** The simulated model is drawn over the SWR table's longest horizon; see `generatePortfolioPaths`. */
+const SIMULATED_YEARS = Math.max(...SWR_HORIZONS);
 
 /** Real returns of the stock/bond mix, indexed [path * years + t]. */
 export interface PortfolioPaths {
@@ -47,6 +55,23 @@ export function floorCeilingWithdrawal(
 }
 
 /**
+ * Vanguard's dynamic spending: `rate x balance`, but no more than `yearlyCut` below or
+ * `yearlyRaise` above last year's amount. The limits move with income, so cuts can add up.
+ */
+export function dynamicSpendingWithdrawal(
+  previous: number,
+  balance: number,
+  rate: number,
+  yearlyCut: number,
+  yearlyRaise: number,
+): number {
+  return Math.min(
+    Math.max(rate * balance, (1 - yearlyCut) * previous),
+    (1 + yearlyRaise) * previous,
+  );
+}
+
+/**
  * Last year's amount, cut or raised by `step` when its share of the balance has drifted more than
  * `band` (as a fraction of `rate`) above or below the starting rate. Amounts are compared, not
  * shares, so an empty portfolio needs no division.
@@ -64,6 +89,48 @@ export function guardrailsWithdrawal(
   return previous;
 }
 
+/**
+ * Variable percentage: the level mid-year payment, as a share of the balance, that empties the
+ * portfolio over `yearsLeft` years at the real return `growth`. From B' = B(1 + g) - W(1 + g/2)
+ * with nothing left at the end: W / B = g / ((1 + g/2)(1 - (1 + g)^-n)), and 1/n at g = 0.
+ */
+export function amortizationRate(growth: number, yearsLeft: number): number {
+  if (Math.abs(growth) < 1e-9) return 1 / yearsLeft;
+  return growth / ((1 + growth / 2) * (1 - (1 + growth) ** -yearsLeft));
+}
+
+/** Inverts `amortizationRate` in the return by bisection; out-of-range rates clamp to the ends. */
+export function impliedReturn(rate: number, years: number): number {
+  let lo = RETURN_MIN;
+  let hi = RETURN_MAX;
+  if (rate <= amortizationRate(lo, years)) return lo;
+  if (rate >= amortizationRate(hi, years)) return hi;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (amortizationRate(mid, years) < rate) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * The share of the balance variable percentage takes in each year when it starts at `rate`: the
+ * amortization rates for the years left, at the one return that makes the first of them `rate`.
+ * A higher starting rate therefore plans on a higher return, and its shares rise more slowly.
+ */
+export function variablePercentageSchedule(rate: number, years: number): Float64Array {
+  const growth = impliedReturn(rate, years);
+  const schedule = new Float64Array(years);
+  for (let t = 0; t < years; t++) schedule[t] = amortizationRate(growth, years - t);
+  schedule[0] = rate;
+  return schedule;
+}
+
+/** What a rule needs worked out once per starting rate, before the markets are run. */
+function prepareSchedule(rule: StrategyRule, rate: number, years: number): Float64Array | null {
+  return rule.kind === "variablePercentage" ? variablePercentageSchedule(rate, years) : null;
+}
+
 /** The amount a rule plans to take in year `t` (0-based, t >= 1). */
 function plannedWithdrawal(
   rule: StrategyRule,
@@ -74,10 +141,15 @@ function plannedWithdrawal(
   years: number,
   previousReturn: number,
   inflation: number,
+  schedule: Float64Array | null,
 ): number {
   if (rule.kind === "constant") return previous;
+  if (rule.kind === "variablePercentage") return schedule![t] * balance;
   if (rule.kind === "floorCeiling") {
     return floorCeilingWithdrawal(balance, rate, rate, rule.floor, rule.ceiling);
+  }
+  if (rule.kind === "dynamicSpending") {
+    return dynamicSpendingWithdrawal(previous, balance, rate, rule.yearlyCut, rule.yearlyRaise);
   }
   let planned = previous;
   // Guyton-Klinger inflation rule: no raise after a nominal loss while the withdrawal is above
@@ -124,6 +196,8 @@ export function simulate(
   const spending = new Float64Array(paths * years);
   const fundedYears = new Int32Array(paths);
   const ending = new Float64Array(paths);
+  const schedule = prepareSchedule(rule, rate, years);
+  const spendsDown = rule.kind === "variablePercentage";
 
   for (let p = 0; p < paths; p++) {
     const base = p * years;
@@ -142,11 +216,17 @@ export function simulate(
           years,
           returns[base + t - 1],
           inflation,
+          schedule,
         );
       }
       const affordable = (balance * (1 + r)) / (1 + r / 2);
-      // Paid in full only if something is left afterwards; otherwise the path fails here.
-      if (planned < affordable) {
+      if (spendsDown && t === years - 1 && affordable > 0) {
+        // Variable percentage plans to use up the portfolio, so its last year takes what is left.
+        spending[base + t] = affordable;
+        balance = 0;
+        funded++;
+      } else if (planned < affordable) {
+        // Paid in full only if something is left afterwards; otherwise the path fails here.
         spending[base + t] = planned;
         balance = balance * (1 + r) - planned * (1 + r / 2);
         funded++;
@@ -163,20 +243,28 @@ export function simulate(
   return { rate, years, paths, spending, fundedYears, balance: ending };
 }
 
-/** Share of paths in which the money lasts; the same recursion as `simulate`, nothing stored. */
+/**
+ * Share of paths in which the money lasts and, with `maxCut`, income never falls more than that
+ * fraction below the first-year amount. The same recursion as `simulate`, nothing stored.
+ */
 export function successShare(
   portfolio: PortfolioPaths,
   rule: StrategyRule,
   rate: number,
   inflation: number,
+  maxCut: number | null = null,
 ): number {
   const { returns, years, paths } = portfolio;
+  const schedule = prepareSchedule(rule, rate, years);
+  const spendsDown = rule.kind === "variablePercentage";
+  // Below any income when there is no cut limit.
+  const lowestAllowed = maxCut == null ? -Infinity : (1 - maxCut) * rate * (1 - TOLERANCE);
   let lasted = 0;
   for (let p = 0; p < paths; p++) {
     const base = p * years;
     let balance = 1;
     let planned = rate;
-    let alive = true;
+    let ok = true;
     for (let t = 0; t < years; t++) {
       const r = returns[base + t];
       if (t > 0) {
@@ -189,35 +277,75 @@ export function successShare(
           years,
           returns[base + t - 1],
           inflation,
+          schedule,
         );
       }
-      if (planned < (balance * (1 + r)) / (1 + r / 2)) {
+      const affordable = (balance * (1 + r)) / (1 + r / 2);
+      let paid: number;
+      if (spendsDown && t === years - 1 && affordable > 0) {
+        paid = affordable;
+        balance = 0;
+      } else if (planned < affordable) {
+        paid = planned;
         balance = balance * (1 + r) - planned * (1 + r / 2);
       } else {
-        alive = false;
+        ok = false;
+        break;
+      }
+      if (paid < lowestAllowed) {
+        ok = false;
         break;
       }
     }
-    if (alive) lasted++;
+    if (ok) lasted++;
   }
   return lasted / paths;
 }
 
-/** Highest first-year rate at which the money lasts in `successRate` of the paths (bisection). */
+/**
+ * Highest first-year rate at which the money lasts in `successRate` of the paths (bisection).
+ * With `maxCut` it is the cut-limited safe rate: a path also fails when income falls more than
+ * that fraction below the first-year amount.
+ */
 export function safeRate(
   portfolio: PortfolioPaths,
   rule: StrategyRule,
   successRate: number,
   inflation: number,
+  maxCut: number | null = null,
 ): number {
   let lo = SAFE_RATE_MIN;
   let hi = SAFE_RATE_MAX;
   for (let i = 0; i < SAFE_RATE_ITERATIONS; i++) {
     const mid = (lo + hi) / 2;
-    if (successShare(portfolio, rule, mid, inflation) >= successRate) lo = mid;
+    if (successShare(portfolio, rule, mid, inflation, maxCut) >= successRate) lo = mid;
     else hi = mid;
   }
   return lo;
+}
+
+/**
+ * True when a rule can never pay less than `maxCut` below the first-year amount in a year it pays
+ * in full, so its cut-limited safe rate is its safe rate.
+ */
+function staysWithinCut(rule: StrategyRule, maxCut: number): boolean {
+  if (rule.kind === "constant") return true;
+  if (rule.kind === "floorCeiling") return rule.floor <= maxCut;
+  if (rule.kind === "dynamicSpending") return rule.yearlyCut === 0;
+  if (rule.kind === "guardrails") return rule.cutLimit != null && rule.cutLimit <= maxCut;
+  return false;
+}
+
+/** Compound real return of the mix in the median market. */
+export function medianCompoundReturn(portfolio: PortfolioPaths): number {
+  const { returns, years, paths } = portfolio;
+  const compound = new Float64Array(paths);
+  for (let p = 0; p < paths; p++) {
+    let growth = 1;
+    for (let t = 0; t < years; t++) growth *= Math.max(1 + returns[p * years + t], 0);
+    compound[p] = growth ** (1 / years) - 1;
+  }
+  return percentile(compound.sort(), 50);
 }
 
 /** Percentile with linear interpolation (numpy's default) of an ascending array; `q` in 0-100. */
@@ -230,8 +358,11 @@ export function percentile(sorted: ArrayLike<number>, q: number): number {
   return sorted[below] + (sorted[above] - sorted[below]) * (position - below);
 }
 
-/** Summary numbers for one run; see `StrategyMetrics`. */
-export function summarize(run: SimulationRun): StrategyMetrics {
+/**
+ * Summary numbers for one run; see `StrategyMetrics`. `maxCut` is the acceptable cut, as a
+ * fraction of the first-year amount, for `withinCut`.
+ */
+export function summarize(run: SimulationRun, maxCut: number): StrategyMetrics {
   const { rate, years, paths, spending, fundedYears, balance } = run;
   const poor = POOR_MARKET_PERCENTILE;
   const strong = 100 - POOR_MARKET_PERCENTILE;
@@ -243,6 +374,7 @@ export function summarize(run: SimulationRun): StrategyMetrics {
   const biggestDrop = new Float64Array(paths);
   const variation = new Float64Array(paths);
   let lasted = 0;
+  let within = 0;
   let changes = 0;
   let cuts = 0;
   let raises = 0;
@@ -300,6 +432,7 @@ export function summarize(run: SimulationRun): StrategyMetrics {
     for (let t = 0; t < funded; t++) squares += (spending[base + t] - mean) ** 2;
     variation[p] = mean > 0 ? Math.sqrt(squares / funded) / mean : 0;
 
+    if (funded === years && lowest[p] >= (1 - maxCut) * rate * (1 - TOLERANCE)) within++;
     const lowestChange = lowest[p] / rate - 1;
     if (lowestChange <= -0.1 + TOLERANCE) down10++;
     if (lowestChange <= -0.2 + TOLERANCE) down20++;
@@ -316,6 +449,7 @@ export function summarize(run: SimulationRun): StrategyMetrics {
 
   return {
     success: lasted / paths,
+    withinCut: within / paths,
     avgIncomeMedian: percentile(average, 50),
     avgIncomePoor: percentile(average, poor),
     avgIncomeStrong: percentile(average, strong),
@@ -356,7 +490,7 @@ export function incomeBands(run: SimulationRun): IncomeBands {
   return bands;
 }
 
-/** The three rules for the current inputs, in display order. */
+/** The rules for the current inputs, in display order. */
 export function buildRules(
   input: WithdrawalInput,
   options: WithdrawalOptions,
@@ -372,6 +506,14 @@ export function buildRules(
       },
     },
     {
+      key: "dynamicSpending",
+      rule: {
+        kind: "dynamicSpending",
+        yearlyCut: input.dynamicCutPct / 100,
+        yearlyRaise: input.dynamicRaisePct / 100,
+      },
+    },
+    {
       key: "guardrails",
       rule: {
         kind: "guardrails",
@@ -382,37 +524,68 @@ export function buildRules(
         cutLimit: input.guardCutLimitPct >= 100 ? null : input.guardCutLimitPct / 100,
       },
     },
+    { key: "variablePercentage", rule: { kind: "variablePercentage" } },
   ];
 }
 
+export interface GeneratedPaths extends PortfolioPaths {
+  /** Historical mode: years of history whose rescaled return was floored at -100%; else 0. */
+  flooredYears: number;
+  /** Simulated mode: the yearly shock correlation had to be capped at +/-0.99. */
+  correlationClamped: boolean;
+}
+
 /**
- * Real returns of the yearly rebalanced mix: the historical-sequences model of the SWR tool (JST
- * block bootstrap, each asset rescaled to the inputs). Paths are drawn year by year from one
- * seeded stream, so a shorter retirement reuses the first years of the same markets.
+ * Real returns of the yearly rebalanced mix, from one of the two return models of the SWR tool:
+ * "simulated" (`generateAssetPaths`: per-asset AR(1) from the correlation and VR(10) inputs) or
+ * "historical" (`generateHistoricalPaths`: JST block bootstrap, each asset rescaled to the inputs,
+ * which does not use the correlation and VR inputs).
+ *
+ * Under both models a shorter retirement is the first years of the same markets, and those are
+ * the markets behind the SWR table, so constant dollar reproduces its cell. The historical sampler
+ * draws year by year, so it is asked for `years` directly. The simulated one fills each path in
+ * turn from one stream, so it is drawn at the table's full length and cut to `years`.
  */
 export function generatePortfolioPaths(
   input: WithdrawalInput,
   paths: number = WITHDRAWAL_PATHS,
-): PortfolioPaths & { flooredYears: number } {
+  returnModel: SwrReturnModel = DEFAULT_OPTIONS.returnModel,
+): GeneratedPaths {
   const years = input.years;
-  const history = generateHistoricalPaths(
-    {
-      ...SWR_DEFAULTS,
-      stockReturn: input.stockReturn,
-      stockVol: input.stockVol,
-      bondReturn: input.bondReturn,
-      bondVol: input.bondVol,
-      inflationRate: input.inflationRate,
-    },
-    paths,
-    years,
-  );
+  const swrInput: SwrInput = {
+    ...SWR_DEFAULTS,
+    stockReturn: input.stockReturn,
+    stockVol: input.stockVol,
+    bondReturn: input.bondReturn,
+    bondVol: input.bondVol,
+    inflationRate: input.inflationRate,
+    correlation: input.correlation,
+    stockVr: input.stockVr,
+    bondVr: input.bondVr,
+  };
+  const historical = returnModel === "historical";
+  const history = historical ? generateHistoricalPaths(swrInput, paths, years) : null;
+  const simulated = historical
+    ? null
+    : generateAssetPaths(swrInput, paths, Math.max(years, SIMULATED_YEARS));
+  const assets = (history ?? simulated)!;
+
   const equity = input.equityPct / 100;
   const returns = new Float64Array(paths * years);
-  for (let i = 0; i < returns.length; i++) {
-    returns[i] = equity * history.stock[i] + (1 - equity) * history.bond[i];
+  for (let p = 0; p < paths; p++) {
+    const from = p * assets.years;
+    const to = p * years;
+    for (let t = 0; t < years; t++) {
+      returns[to + t] = equity * assets.stock[from + t] + (1 - equity) * assets.bond[from + t];
+    }
   }
-  return { returns, years, paths, flooredYears: history.flooredYears };
+  return {
+    returns,
+    years,
+    paths,
+    flooredYears: history?.flooredYears ?? 0,
+    correlationClamped: simulated?.correlationClamped ?? false,
+  };
 }
 
 /** The full comparison for the current inputs; deterministic for identical inputs. */
@@ -421,15 +594,43 @@ export function computeWithdrawalComparison(
   options: WithdrawalOptions,
   settings: { paths?: number } = {},
 ): WithdrawalResult {
-  const portfolio = generatePortfolioPaths(input, settings.paths ?? WITHDRAWAL_PATHS);
+  const portfolio = generatePortfolioPaths(
+    input,
+    settings.paths ?? WITHDRAWAL_PATHS,
+    options.returnModel,
+  );
   const inflation = input.inflationRate / 100;
   const successRate = input.successRate / 100;
+  const maxCut = input.maxCutPct / 100;
+  const medianReturn = medianCompoundReturn(portfolio);
 
   const strategies: StrategyResult[] = buildRules(input, options).map(({ key, rule }) => {
-    const safe = safeRate(portfolio, rule, successRate, inflation);
-    const rate = options.rateMode === "same" ? input.startRate / 100 : safe;
+    // Variable percentage cannot run out, so there is no rate to search for: it starts at the
+    // rate the method gives for this retirement length at the median market's return.
+    const setByMethod = rule.kind === "variablePercentage";
+    const safe = setByMethod
+      ? amortizationRate(medianReturn, input.years)
+      : safeRate(portfolio, rule, successRate, inflation);
+    const incomeSafe = staysWithinCut(rule, maxCut)
+      ? safe
+      : safeRate(portfolio, rule, successRate, inflation, maxCut);
+    const rate =
+      options.rateMode === "same"
+        ? input.startRate / 100
+        : options.rateMode === "incomeSafe"
+          ? incomeSafe
+          : safe;
     const run = simulate(portfolio, rule, rate, inflation);
-    return { key, safeRate: safe, rate, metrics: summarize(run), income: incomeBands(run) };
+    return {
+      key,
+      safeRate: safe,
+      safeRateSetByMethod: setByMethod,
+      incomeSafeRate: incomeSafe,
+      rate,
+      assumedReturn: setByMethod ? impliedReturn(rate, input.years) : null,
+      metrics: summarize(run, maxCut),
+      income: incomeBands(run),
+    };
   });
 
   return {
@@ -437,7 +638,11 @@ export function computeWithdrawalComparison(
     equityPct: input.equityPct,
     successRate: input.successRate,
     rateMode: options.rateMode,
+    maxCutPct: input.maxCutPct,
+    medianReturn,
+    returnModel: options.returnModel,
     strategies,
     flooredYears: portfolio.flooredYears,
+    correlationClamped: portfolio.correlationClamped,
   };
 }

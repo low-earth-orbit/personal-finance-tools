@@ -3,8 +3,9 @@ import { DEFAULTS } from "./presets";
 import { validateWithdrawalInput } from "./validation";
 
 describe("validateWithdrawalInput", () => {
-  it("accepts the defaults in both rate modes", () => {
+  it("accepts the defaults in every rate mode", () => {
     expect(validateWithdrawalInput({ ...DEFAULTS })).toEqual({});
+    expect(validateWithdrawalInput({ ...DEFAULTS }, "incomeSafe")).toEqual({});
     expect(validateWithdrawalInput({ ...DEFAULTS }, "same")).toEqual({});
   });
 
@@ -20,12 +21,25 @@ describe("validateWithdrawalInput", () => {
     expect(errors.floorPct).toBe("Floor is required.");
     expect(errors.guardStepPct).toBe("Must be between 1 and 50");
     expect(errors.portfolio).toBe("Must be between 10,000 and 100,000,000");
+    expect(validateWithdrawalInput({ ...DEFAULTS, maxCutPct: 2 }).maxCutPct).toBe(
+      "Must be between 5 and 90",
+    );
   });
 
   it("requires whole years", () => {
     const errors = validateWithdrawalInput({ ...DEFAULTS, years: 30.5, guardNoCutYears: 2.5 });
     expect(errors.years).toBe("Must be a whole number");
     expect(errors.guardNoCutYears).toBe("Must be a whole number");
+  });
+
+  it("checks the correlation and VR(10) inputs only in the simulated model", () => {
+    const input = { ...DEFAULTS, correlation: 0.95, stockVr: "" as unknown as number, bondVr: 4 };
+    expect(validateWithdrawalInput(input, "safe", "simulated")).toEqual({
+      correlation: "Must be between -0.9 and 0.9",
+      stockVr: "Stock VR(10) is required.",
+      bondVr: "Must be between 0.5 and 3",
+    });
+    expect(validateWithdrawalInput(input, "safe", "historical")).toEqual({});
   });
 
   it("checks the starting rate only when every strategy starts at the same rate", () => {

@@ -32,12 +32,41 @@ describe("withdrawal strategies storage", () => {
   });
 
   it("round-trips the settings and ignores unknown values", () => {
-    saveOptions({ rateMode: "same", skipInflationRaise: false });
-    expect(loadOptions()).toEqual({ rateMode: "same", skipInflationRaise: false });
+    const saved = {
+      rateMode: "same",
+      skipInflationRaise: false,
+      returnModel: "historical",
+    } as const;
+    saveOptions(saved);
+    expect(loadOptions()).toEqual(saved);
     localStorage.setItem(
       "withdrawal_options",
-      JSON.stringify({ rateMode: "fastest", skipInflationRaise: "yes" }),
+      JSON.stringify({ rateMode: "fastest", skipInflationRaise: "yes", returnModel: "iid" }),
     );
     expect(loadOptions()).toEqual(DEFAULT_OPTIONS);
+  });
+
+  it("keeps the cut-limited rate mode", () => {
+    saveOptions({ ...DEFAULT_OPTIONS, rateMode: "incomeSafe" });
+    expect(loadOptions().rateMode).toBe("incomeSafe");
+  });
+
+  it("fills settings saved before the return model existed from the defaults", () => {
+    localStorage.setItem(
+      "withdrawal_options",
+      JSON.stringify({ rateMode: "same", skipInflationRaise: false }),
+    );
+    expect(loadOptions()).toEqual({
+      rateMode: "same",
+      skipInflationRaise: false,
+      returnModel: DEFAULT_OPTIONS.returnModel,
+    });
+  });
+
+  it("keeps a negative correlation and drops one outside the range", () => {
+    saveInput({ ...DEFAULTS, correlation: -0.4, stockVr: 1.2 });
+    expect(loadInput()).toEqual({ ...DEFAULTS, correlation: -0.4, stockVr: 1.2 });
+    localStorage.setItem("withdrawal_input", JSON.stringify({ correlation: -1, bondVr: 9 }));
+    expect(loadInput()).toEqual(DEFAULTS);
   });
 });
