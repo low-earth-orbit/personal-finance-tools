@@ -5,7 +5,7 @@ Python research and validation code is grouped by calculator domain:
 | Folder | Purpose |
 | --- | --- |
 | [`glide_path/`](./glide_path/) | Glide-path engine (markets, simulator, recommender), CLI, and research sweeps |
-| [`retirement/`](./retirement/) | Retirement-model validation and JST safe-withdrawal-rate analysis |
+| [`retirement/`](./retirement/) | Retirement-model validation, JST safe-withdrawal-rate analysis and the withdrawal-strategy comparison |
 | [`shared/`](./shared/) | Shared JST loading, CPI deflation, bootstrap utilities, and geometric↔arithmetic return conversion |
 | [`tests/`](./tests/) | Network-free unit tests for the Python analysis tools |
 
@@ -20,6 +20,7 @@ Downloaded JST data is cached in gitignored `analysis/.data/`. Generated figures
 - `glide_path/doc_figures.py` draws the methodology figures as light/dark SVGs (variance ratio and block bootstrap are embedded in the note; the bond-persistence decomposition is generated but not embedded) into `docs/glide-path/img/` (needs matplotlib).
 - `shared/jst_history.py` is the only place that should load, deflate, aggregate, or bootstrap JST return history.
 - `retirement/jst_swr_bootstrap.py` validates retirement SWR behavior against JST history.
+- `retirement/withdrawal_strategies.py` compares constant-dollar, floor-and-ceiling and guardrails (Guyton-Klinger) withdrawals over the same paths: safe starting rate, income variation and cuts, lifetime spending and money left. Its defaults are the pooled forward-block model, 60/40 and 30 years; `--help` lists the options.
 
 ## Commands
 
@@ -41,6 +42,9 @@ python3 -m analysis.glide_path.doc_figures
 
 # Retirement JST/SWR validation
 python3 -m analysis.retirement.jst_swr_bootstrap
+
+# Withdrawal strategies: constant dollar vs floor and ceiling vs guardrails
+python3 -m analysis.retirement.withdrawal_strategies
 
 # Python analysis tests
 python3 -m unittest discover -s analysis/tests -p 'test*.py'
