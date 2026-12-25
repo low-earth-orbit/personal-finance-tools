@@ -65,9 +65,10 @@ describe("computeSwrTable", () => {
   const table = computeSwrTable(input);
   const iid = computeSwrTable({ ...input, stockVr: 1, bondVr: 1 });
 
-  it("has 11 allocations x 7 horizons", () => {
+  it("has 11 allocations x 11 horizons, 10 to 60 years", () => {
     expect(table.rates).toHaveLength(11);
     expect(table.rates.every((r) => r.length === SWR_HORIZONS.length)).toBe(true);
+    expect(table.horizons).toEqual([10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]);
     expect(table.allocations[0].label).toBe("100/0");
     expect(table.allocations[10].label).toBe("0/100");
   });
