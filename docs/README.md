@@ -7,5 +7,6 @@ Methodology notes are grouped by calculator:
 - [Retirement SWR methodology](./retirement/swr-methodology.md)
 - [Safe withdrawal rate table methodology](./swr/methodology.md)
 - [Expected stock returns methodology](./expected-return/methodology.md)
+- [Withdrawal strategies methodology](./withdrawal-strategies/methodology.md)
 
 Implementation-oriented analysis commands and folder guidance live in [`analysis/README.md`](../analysis/README.md).

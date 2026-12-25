@@ -61,6 +61,13 @@ const TOOLS: Tool[] = [
     href: "/expected-return",
     status: "preview",
   },
+  {
+    title: "Withdrawal Strategies",
+    description:
+      "Compare level and flexible retirement withdrawals: constant dollar, floor and ceiling, and guardrails.",
+    href: "/withdrawal-strategies",
+    status: "preview",
+  },
 ];
 
 function ToolRow({ tool, index }: { tool: Tool; index: number }) {

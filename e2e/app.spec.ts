@@ -85,6 +85,26 @@ test("swr shows the safe withdrawal rate table", async ({ page }) => {
   await expect(page.locator("#stockVr")).toHaveCount(0);
 });
 
+test("withdrawal strategies compares the three methods", async ({ page }) => {
+  await page.goto("/withdrawal-strategies");
+
+  await expect(page.getByRole("heading", { name: "Withdrawal Strategies" })).toBeVisible();
+  const table = page.getByRole("table");
+  await expect(table).toBeVisible();
+  const lowest = table.getByRole("row", { name: /^Lowest year, poor market/ });
+  await expect(lowest).toContainText("(−15%)");
+  await expect(page.getByRole("img", { name: /yearly income over 30 years/ })).toHaveCount(3);
+
+  // A rule parameter reruns the comparison in the worker.
+  await page.locator("#floorPct").fill("10");
+  await expect(lowest).toContainText("(−10%)");
+
+  // The same starting rate for every method.
+  await page.getByText("The same rate", { exact: true }).click();
+  await expect(page.getByText(/^Every method starting at 4\.0%/)).toBeVisible();
+  await expect(page.locator("#startRate")).toBeVisible();
+});
+
 test("lifecycle allocation generates a recommendation under both return models", async ({
   page,
 }) => {
