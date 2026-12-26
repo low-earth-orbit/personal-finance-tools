@@ -4,7 +4,7 @@ Safe withdrawal rate table: stock/bond mix (rows) by horizon (columns), from use
 
 ## Files
 
-- `Main.tsx` — state container, persists via `src/utils/swr/storage.ts` (`swr_input`, `swr_return_model`); runs `computeSwrTable` in `src/workers/swrWorker.ts` (150ms debounce, `requestId`, main-thread fallback when `Worker` is missing, e.g. jsdom)
+- `Main.tsx` — state container, persists via `src/utils/swr/storage.ts` (`swr_input`, `swr_return_model`); runs `computeSwrTable` in `src/workers/swrWorker.ts` (150ms debounce, `requestId`, main-thread fallback when `Worker` is missing, e.g. jsdom); `fieldValue` (`src/utils/fieldValue.ts`) keeps half-typed text such as `-0.` as text, so a negative correlation can be typed
 - `SwrApp.tsx` — `"use client"` wrapper, lazy-loads Main (`ssr:false`)
 - `InputForm.tsx` — capital market assumptions, success rate, return dynamics (return-model switch; stock and bond VR(10) inputs in simulated mode, history's figures in historical mode, where the correlation field is hidden too)
 - `Result.tsx` — the table (sticky row labels, best rate per horizon in `--pf-accent`), clamp notice, footnote, `JumpToResult`

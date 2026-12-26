@@ -2,7 +2,6 @@ import { FIELD_CONSTRAINTS as SWR_CONSTRAINTS } from "@/utils/swr/validation";
 import type { SwrReturnModel } from "@/utils/swr/types";
 import { DEFAULTS } from "./presets";
 import type { RateMode, WithdrawalErrors, WithdrawalInput, WithdrawalInputKey } from "./types";
-import type { FieldValue } from "@/types";
 
 interface Constraint {
   min: number;
@@ -84,15 +83,4 @@ export function validateWithdrawalInput(
   }
 
   return errors;
-}
-
-/**
- * A field's value as it is stored. What is still being typed ("", "-", "-0", "-0.") stays text:
- * as a number it would lose the minus sign, and a negative correlation could not be typed.
- * Validation flags text until it is a number.
- */
-export function fieldValue(value: FieldValue): FieldValue {
-  if (typeof value === "number") return Object.is(value, -0) ? "-0" : value;
-  if (value === "" || /^-0*\.?0*$/.test(value)) return value;
-  return +value;
 }

@@ -7,6 +7,7 @@ import InputForm from "./InputForm";
 import Result from "./Result";
 import ColumnHeader from "@/components/shared/ColumnHeader";
 import layout from "@/components/shared/TwoColumn.module.css";
+import { fieldValue } from "@/utils/fieldValue";
 import { computeWithdrawalComparison } from "@/utils/withdrawal-strategies/engine";
 import { DEFAULT_OPTIONS, DEFAULTS } from "@/utils/withdrawal-strategies/presets";
 import {
@@ -17,7 +18,6 @@ import {
 } from "@/utils/withdrawal-strategies/storage";
 import {
   FIELD_CONSTRAINTS,
-  fieldValue,
   validateWithdrawalInput,
 } from "@/utils/withdrawal-strategies/validation";
 import type {

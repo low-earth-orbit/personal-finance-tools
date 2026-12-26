@@ -24,6 +24,7 @@ import type {
   SwrReturnModel,
   SwrWorkerResponse,
 } from "@/utils/swr/types";
+import { fieldValue } from "@/utils/fieldValue";
 import type { FieldValue } from "@/types";
 
 // Without Worker support (e.g. the unit-test DOM), compute on the main thread instead.
@@ -87,8 +88,8 @@ export default function Main() {
 
   function handleChange(key: SwrInputKey, value: FieldValue) {
     setInput((prev) => {
-      // Keep "" while editing (mirrors the other tools); validation flags it.
-      const next = { ...prev, [key]: value === "" ? value : +value } as SwrInput;
+      // Keep "" and a half-typed negative number as text while editing; validation flags it.
+      const next = { ...prev, [key]: fieldValue(value) } as SwrInput;
       saveInput(next);
       return next;
     });

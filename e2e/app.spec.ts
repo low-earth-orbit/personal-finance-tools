@@ -78,6 +78,12 @@ test("swr shows the safe withdrawal rate table", async ({ page }) => {
   await expect(row).toBeVisible();
   const simulated = await row.textContent();
 
+  // A negative correlation is typed key by key; the minus sign and the zero must survive.
+  const correlation = page.locator("#correlation");
+  await correlation.fill("");
+  await correlation.pressSequentially("-0.25");
+  await expect(correlation).toHaveValue("-0.25");
+
   // The historical model runs in the same worker; it hides the VR inputs and labels the table.
   await page.getByText("Historical sequences", { exact: true }).click();
   await expect(page.getByText(/· historical sequences$/)).toBeVisible();
