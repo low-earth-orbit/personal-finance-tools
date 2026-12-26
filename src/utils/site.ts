@@ -10,4 +10,5 @@ export const TOOL_PATHS = [
   "/allocator",
   "/swr",
   "/expected-return",
+  "/withdrawal-strategies",
 ] as const;

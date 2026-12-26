@@ -78,11 +78,55 @@ test("swr shows the safe withdrawal rate table", async ({ page }) => {
   await expect(row).toBeVisible();
   const simulated = await row.textContent();
 
+  // A negative correlation is typed key by key; the minus sign and the zero must survive.
+  const correlation = page.locator("#correlation");
+  await correlation.fill("");
+  await correlation.pressSequentially("-0.25");
+  await expect(correlation).toHaveValue("-0.25");
+
   // The historical model runs in the same worker; it hides the VR inputs and labels the table.
   await page.getByText("Historical sequences", { exact: true }).click();
   await expect(page.getByText(/· historical sequences$/)).toBeVisible();
   await expect(row).not.toHaveText(simulated ?? "");
   await expect(page.locator("#stockVr")).toHaveCount(0);
+});
+
+test("withdrawal strategies compares the five methods", async ({ page }) => {
+  await page.goto("/withdrawal-strategies");
+
+  await expect(page.getByRole("heading", { name: "Withdrawal Strategies" })).toBeVisible();
+  const table = page.getByRole("table");
+  await expect(table).toBeVisible();
+  const lowest = table.getByRole("row", { name: /^Lowest year, poor market/ });
+  await expect(lowest).toContainText("(−15%)");
+  await expect(page.getByRole("img", { name: /yearly income over 30 years/ })).toHaveCount(5);
+
+  // A rule parameter reruns the comparison in the worker.
+  await page.locator("#floorPct").fill("10");
+  await expect(lowest).toContainText("(−10%)");
+
+  // The return models of the SWR tool: historical sequences hides the VR inputs and reruns.
+  const rates = table.getByRole("row", { name: /^First-year withdrawal rate/ });
+  const simulated = await rates.textContent();
+  await page.getByRole("button", { name: /^Return dynamics/ }).click();
+  await expect(page.locator("#stockVr")).toBeVisible();
+  await page.getByText("Historical sequences", { exact: true }).click();
+  await expect(page.getByText(/· historical sequences$/)).toBeVisible();
+  await expect(rates).not.toHaveText(simulated ?? "");
+  await expect(page.locator("#stockVr")).toHaveCount(0);
+
+  // Each method at its cut-limited safe rate: income holds in the target share of markets.
+  await page.getByText("Cut-limited safe rate", { exact: true }).click();
+  await expect(page.getByText(/^Each method at its cut-limited safe rate/)).toBeVisible();
+  const held = table.getByRole("row", {
+    name: /^Markets in which it lasts and income never falls more than/,
+  });
+  await expect(held.getByRole("cell", { name: "90%" })).toHaveCount(5);
+
+  // The same starting rate for every method.
+  await page.getByText("The same rate", { exact: true }).click();
+  await expect(page.getByText(/^Every method starting at 4\.0%/)).toBeVisible();
+  await expect(page.locator("#startRate")).toBeVisible();
 });
 
 test("lifecycle allocation generates a recommendation under both return models", async ({

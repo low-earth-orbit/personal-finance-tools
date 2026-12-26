@@ -1,0 +1,72 @@
+.table {
+  width: 100%;
+}
+
+/* The metric label stays in view while the method columns scroll on a phone. */
+.rowLabel {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--mantine-color-body);
+  font-weight: 400;
+}
+
+/* On a phone, a narrower label leaves room to see a second method without scrolling. */
+@media (max-width: 36em) {
+  .rowLabel {
+    max-width: 9.5rem;
+  }
+
+  td.rowLabel {
+    font-size: 0.875rem;
+  }
+}
+
+.cell {
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--pf-font-figures);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Method names wrap, so five method columns still leave room for the measure labels. */
+th.cell {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+/* The change from the first-year amount, after a dollar figure. */
+.change {
+  color: var(--pf-muted);
+}
+
+/* A group title row; the theme's eyebrow styling, with air above every group but the first. */
+.group {
+  padding-block: 1rem 0.25rem;
+  border-bottom: 1px solid var(--pf-hairline);
+  font-family: var(--pf-font-figures);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: start;
+  color: var(--pf-muted);
+}
+
+/* Chart panels: one per method, on a shared income axis; three to a row beside the form. */
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem 0.5rem;
+}
+
+.panelTitle {
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.panelNote {
+  font-family: var(--pf-font-figures);
+  font-size: 0.8125rem;
+  color: var(--pf-muted);
+}
