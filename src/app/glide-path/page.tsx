@@ -18,9 +18,7 @@ export default function GlidePathPage() {
         title="Lifecycle Allocation"
         subtitle="Should your stock share change with age, or stay constant? A research model that answers from your plan, return assumptions and market history."
         showHomeLink
-        eyebrow="03 / Lifecycle Allocation"
         status="new"
-        tags={["Research model", "CRRA utility"]}
       />
       <main>
         <GlidePathApp />

@@ -261,32 +261,34 @@ const Main = () => {
     <Container size="xl">
       <Grid gap="xl">
         <Grid.Col span={{ base: 12, lg: 5 }}>
-          <ColumnHeader title="Inputs" />
-          <UserInputForm
-            userInput={userInput}
-            handleChange={handleChange}
-            handleReset={handleReset}
-            expandedFields={expandedFields}
-            toggleFieldExpanded={toggleFieldExpanded}
-            errors={errors}
-            presetBar={
-              <PresetBar
-                presets={allPresets}
-                activePreset={activePreset}
-                basePreset={basePreset}
-                hiddenBuiltins={PRESETS.filter((p) => hiddenBuiltins.includes(p.id))}
-                recentlyDeleted={recentlyDeleted?.preset ?? null}
-                onSelect={handlePreset}
-                onSave={handleSavePreset}
-                onUpdate={handleUpdatePreset}
-                onRename={handleRenamePreset}
-                onDelete={handleDeletePreset}
-                onUndoDelete={handleUndoDelete}
-                onShowBuiltin={handleShowBuiltin}
-                onImport={handleImportPresets}
-              />
-            }
-          />
+          <div className={layout.inputs}>
+            <ColumnHeader title="Inputs" />
+            <UserInputForm
+              userInput={userInput}
+              handleChange={handleChange}
+              handleReset={handleReset}
+              expandedFields={expandedFields}
+              toggleFieldExpanded={toggleFieldExpanded}
+              errors={errors}
+              presetBar={
+                <PresetBar
+                  presets={allPresets}
+                  activePreset={activePreset}
+                  basePreset={basePreset}
+                  hiddenBuiltins={PRESETS.filter((p) => hiddenBuiltins.includes(p.id))}
+                  recentlyDeleted={recentlyDeleted?.preset ?? null}
+                  onSelect={handlePreset}
+                  onSave={handleSavePreset}
+                  onUpdate={handleUpdatePreset}
+                  onRename={handleRenamePreset}
+                  onDelete={handleDeletePreset}
+                  onUndoDelete={handleUndoDelete}
+                  onShowBuiltin={handleShowBuiltin}
+                  onImport={handleImportPresets}
+                />
+              }
+            />
+          </div>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 7 }} className={layout.result} id="result">
           <ColumnHeader title="Result" note="Updates as you change inputs" />

@@ -18,8 +18,6 @@ export default function RetirementPage() {
         title="When can I retire?"
         subtitle="Project your savings against your target income, using CPP, OAS and any workplace pension, to find the earliest age your money lasts."
         showHomeLink
-        eyebrow="02 / Retirement"
-        tags={["Monte Carlo", "Today's dollars", "CPP + OAS"]}
       />
       <main>
         <RetirementApp />

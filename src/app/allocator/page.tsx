@@ -17,9 +17,7 @@ export default function AllocatorPage() {
         title="Where to Invest: TFSA, RRSP or Non-Reg?"
         subtitle="Split one lump sum across TFSA, RRSP and non-registered accounts, using your available room and tax rates."
         showHomeLink
-        eyebrow="05 / Allocator"
         status="preview"
-        tags={["One lump sum, now", "BC · ON · NB"]}
       />
       <main>
         <AllocatorApp />

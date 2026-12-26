@@ -21,24 +21,12 @@ type HeaderProps = {
   subtitle?: string;
   /** Show an "All tools" link back to the hub landing page. */
   showHomeLink?: boolean;
-  /** Small mono line above the title, e.g. "01 / Rent vs Buy". */
-  eyebrow?: string;
-  /** Short facts about the model, shown at the right of the title block. */
-  tags?: string[];
   status?: AppStatus;
   /** Landing-page layout: a large headline beside the subtitle. */
   hero?: boolean;
 };
 
-const Header = ({
-  title,
-  subtitle,
-  showHomeLink = false,
-  eyebrow,
-  tags,
-  status,
-  hero = false,
-}: HeaderProps) => {
+const Header = ({ title, subtitle, showHomeLink = false, status, hero = false }: HeaderProps) => {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
 
   const toggle = () => setColorScheme(colorScheme === "dark" ? "light" : "dark");
@@ -75,27 +63,13 @@ const Header = ({
           {subtitle && <Text className={classes.heroSubtitle}>{subtitle}</Text>}
         </div>
       ) : (
-        <Group justify="space-between" align="flex-end" gap="lg" className={classes.titleBlock}>
-          <Stack gap="xs">
-            {(eyebrow || status) && (
-              <Group gap="sm">
-                {eyebrow && <Text className={classes.eyebrow}>{eyebrow}</Text>}
-                {status && <StatusBadge status={status} />}
-              </Group>
-            )}
-            <Title order={1} className={classes.title}>
-              {title}
-            </Title>
-            {subtitle && <Text className={classes.subtitle}>{subtitle}</Text>}
-          </Stack>
-          {tags && tags.length > 0 && (
-            <Group gap="lg" className={classes.tags}>
-              {tags.map((tag) => (
-                <span key={tag}>{tag}</span>
-              ))}
-            </Group>
-          )}
-        </Group>
+        <Stack gap="xs" className={classes.titleBlock}>
+          {status && <StatusBadge status={status} />}
+          <Title order={1} className={classes.title}>
+            {title}
+          </Title>
+          {subtitle && <Text className={classes.subtitle}>{subtitle}</Text>}
+        </Stack>
       )}
     </Container>
   );

@@ -17,8 +17,6 @@ export default function RentVsBuyPage() {
         title="Is it better to rent or buy?"
         subtitle="Compare the 30-year net worth of renting against buying a home in Canada, including mortgage, closing costs, property tax and investment returns."
         showHomeLink
-        eyebrow="01 / Rent vs Buy"
-        tags={["Monte Carlo", "30-year horizon"]}
       />
       <main>
         <RentVsBuyApp />

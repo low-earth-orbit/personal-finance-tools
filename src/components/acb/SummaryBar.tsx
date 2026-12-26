@@ -19,13 +19,7 @@ type StatProps = {
 
 const Stat = ({ label, value }: StatProps) => (
   <div>
-    <Text
-      size="xs"
-      c="dimmed"
-      ff="var(--pf-font-figures)"
-      tt="uppercase"
-      style={{ letterSpacing: "0.06em" }}
-    >
+    <Text fz="0.9375rem" c="dimmed" ff="var(--pf-font-figures)">
       {label}
     </Text>
     <Text ff="var(--pf-font-figures)" fz="xl" fw={500}>
