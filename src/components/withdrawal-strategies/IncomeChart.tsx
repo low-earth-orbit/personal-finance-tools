@@ -15,7 +15,8 @@ import { Eyebrow } from "@/components/shared/Figures";
 import { CHART_AXIS, niceTicks } from "@/utils/charts";
 import { formatCAD, formatCADCompact } from "@/utils/format";
 import { STRATEGY_LABELS } from "@/utils/withdrawal-strategies/presets";
-import type { StrategyResult, WithdrawalResult } from "@/utils/withdrawal-strategies/types";
+import { hasRun } from "@/utils/withdrawal-strategies/engine";
+import type { RanStrategy, WithdrawalResult } from "@/utils/withdrawal-strategies/types";
 import classes from "./Result.module.css";
 
 const ACCENT = "var(--pf-accent)";
@@ -52,7 +53,7 @@ function Panel({
   years,
   yTicks,
 }: {
-  strategy: StrategyResult;
+  strategy: RanStrategy;
   portfolio: number;
   years: number;
   yTicks: number[];
@@ -147,15 +148,18 @@ export default function IncomeChart({
   result: WithdrawalResult;
   portfolio: number;
 }) {
+  // A method with no rate for this comparison has nothing to draw.
+  const strategies = result.strategies.filter(hasRun);
   // One income axis for every panel, so their levels and spreads compare by eye.
-  const highest = Math.max(...result.strategies.flatMap((s) => s.income.p90)) * portfolio;
+  const highest = Math.max(0, ...strategies.flatMap((s) => s.income.p90)) * portfolio;
   const yTicks = niceTicks(0, Math.max(highest, 1), 6);
+  if (strategies.length === 0) return null;
 
   return (
     <Stack gap="sm">
       <Eyebrow>Yearly income by year of retirement · today&apos;s dollars</Eyebrow>
       <div className={classes.panels}>
-        {result.strategies.map((strategy) => (
+        {strategies.map((strategy) => (
           <Panel
             key={strategy.key}
             strategy={strategy}
@@ -175,7 +179,7 @@ export default function IncomeChart({
         <Group gap={6} wrap="nowrap">
           <Box w={18} h={10} style={{ backgroundColor: ACCENT, opacity: 0.18 }} aria-hidden />
           <Text size="xs" c="dimmed">
-            10–90% of markets
+            Poor to strong market
           </Text>
         </Group>
         <Group gap={6} wrap="nowrap">

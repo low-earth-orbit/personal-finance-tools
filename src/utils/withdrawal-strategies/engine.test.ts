@@ -7,6 +7,7 @@ import {
   floorCeilingWithdrawal,
   generatePortfolioPaths,
   guardrailsWithdrawal,
+  hasRun,
   impliedReturn,
   incomeBands,
   medianCompoundReturn,
@@ -19,7 +20,13 @@ import {
   type PortfolioPaths,
 } from "./engine";
 import { DEFAULT_OPTIONS, DEFAULTS } from "./presets";
-import type { StrategyKey, StrategyRule, WithdrawalInput, WithdrawalOptions } from "./types";
+import type {
+  RanStrategy,
+  StrategyKey,
+  StrategyRule,
+  WithdrawalInput,
+  WithdrawalOptions,
+} from "./types";
 import {
   SWR_ALLOCATIONS,
   computeSwrTable,
@@ -55,8 +62,20 @@ const flat = (years: number, value = 0): PortfolioPaths => ({
   paths: 1,
 });
 
-const strategy = (result: ReturnType<typeof computeWithdrawalComparison>, key: StrategyKey) =>
-  result.strategies.find((s) => s.key === key)!;
+type Comparison = ReturnType<typeof computeWithdrawalComparison>;
+/** A strategy with both safe rates found and a run to read. */
+type Found = RanStrategy & { safeRate: number; incomeSafeRate: number };
+
+/** The strategy by key; throws when it has no rate, which most tests do not expect. */
+const strategy = (result: Comparison, key: StrategyKey): Found => {
+  const s = result.strategies.find((x) => x.key === key)!;
+  if (!hasRun(s) || s.safeRate == null || s.incomeSafeRate == null) {
+    throw new Error(`${key} has no rate`);
+  }
+  return s as Found;
+};
+const every = (result: Comparison): Found[] =>
+  result.strategies.map((s) => strategy(result, s.key));
 
 describe("withdrawal rules", () => {
   // $2 million at 3.5% is $70,000 in year one; amounts are in real dollars.
@@ -407,7 +426,7 @@ describe("computeWithdrawalComparison", () => {
     expect(strategy(history, "constant").safeRate * 100).toBeCloseTo(3.79, 1);
     expect(strategy(history, "floorCeiling").safeRate * 100).toBeCloseTo(4.35, 1);
     expect(Math.abs(strategy(history, "guardrails").safeRate * 100 - 5.81)).toBeLessThan(0.15);
-    for (const s of history.strategies) {
+    for (const s of every(history)) {
       expect(s.rate).toBe(s.safeRate);
       expect(s.income.p50).toHaveLength(30);
       // Variable percentage has no rate to search for; the others sit on the target.
@@ -441,7 +460,7 @@ describe("computeWithdrawalComparison", () => {
       rateMode: "incomeSafe",
     });
     expect(incomeSafe.rateMode).toBe("incomeSafe");
-    for (const s of incomeSafe.strategies) {
+    for (const s of every(incomeSafe)) {
       expect(s.rate).toBe(s.incomeSafeRate);
       expect(s.incomeSafeRate).toBe(strategy(result, s.key).incomeSafeRate);
       expect(s.metrics.withinCut).toBeGreaterThanOrEqual(0.9);
@@ -482,7 +501,7 @@ describe("computeWithdrawalComparison", () => {
       options,
     );
     const base = computeWithdrawalComparison(input, DEFAULT_OPTIONS, options);
-    for (const s of wider.strategies) {
+    for (const s of every(wider)) {
       expect(s.incomeSafeRate).toBeGreaterThanOrEqual(strategy(base, s.key).incomeSafeRate);
     }
   });
@@ -519,7 +538,7 @@ describe("computeWithdrawalComparison", () => {
     // Level in the median market, to within a few percent of the first year.
     expect(variable.income.p50[14] / variable.rate).toBeGreaterThan(0.95);
     expect(variable.income.p50[14] / variable.rate).toBeLessThan(1.05);
-    for (const s of result.strategies) {
+    for (const s of every(result)) {
       if (s.key !== "variablePercentage") {
         expect(s.safeRateSetByMethod).toBe(false);
         expect(s.assumedReturn).toBeNull();
@@ -601,7 +620,7 @@ describe("computeWithdrawalComparison", () => {
       { paths: 2_000 },
     );
     expect(same.rateMode).toBe("same");
-    for (const s of same.strategies) expect(s.rate).toBeCloseTo(0.035, 12);
+    for (const s of every(same)) expect(s.rate).toBeCloseTo(0.035, 12);
     // Variable percentage starts there too, by planning on the return that gives that rate.
     expect(strategy(same, "variablePercentage").assumedReturn).toBeCloseTo(
       impliedReturn(0.035, 30),
@@ -634,8 +653,178 @@ describe("computeWithdrawalComparison", () => {
 
   it("finds a safe rate that sits on the success target", () => {
     const portfolio = generatePortfolioPaths(input, 2_000);
-    const rate = safeRate(portfolio, FLOOR_CEILING, 0.9, 0.021);
+    const rate = safeRate(portfolio, FLOOR_CEILING, 0.9, 0.021)!;
     expect(successShare(portfolio, FLOOR_CEILING, rate, 0.021)).toBeGreaterThanOrEqual(0.9);
     expect(successShare(portfolio, FLOOR_CEILING, rate + 0.001, 0.021)).toBeLessThan(0.9);
+  });
+});
+
+describe("no rate meets the target", () => {
+  const options = { paths: 2_000 };
+
+  it("returns null from the search when even the lowest rate misses", () => {
+    const portfolio = generatePortfolioPaths(input, 2_000);
+    // The 15% floor is reached whenever the portfolio falls that far, whatever the start.
+    expect(successShare(portfolio, FLOOR_CEILING, 0.001, 0.021, 0.05)).toBeLessThan(0.9);
+    expect(safeRate(portfolio, FLOOR_CEILING, 0.9, 0.021, 0.05)).toBeNull();
+    // The plain safe rate, and a cut the floor is inside, are found as before.
+    expect(safeRate(portfolio, FLOOR_CEILING, 0.9, 0.021)).toBeGreaterThan(0.04);
+    expect(safeRate(portfolio, FLOOR_CEILING, 0.9, 0.021, 0.15)).toBe(
+      safeRate(portfolio, FLOOR_CEILING, 0.9, 0.021),
+    );
+  });
+
+  it("reports no cut-limited rate, and runs nothing at it", () => {
+    const narrow = { ...input, maxCutPct: 5 };
+    const safe = computeWithdrawalComparison(narrow, DEFAULT_OPTIONS, options);
+    const floorCeiling = safe.strategies.find((s) => s.key === "floorCeiling")!;
+    expect(floorCeiling.safeRate).toBeGreaterThan(0.04);
+    expect(floorCeiling.incomeSafeRate).toBeNull();
+    // At its own safe rate it is still run.
+    expect(hasRun(floorCeiling)).toBe(true);
+
+    const limited = computeWithdrawalComparison(
+      narrow,
+      { ...DEFAULT_OPTIONS, rateMode: "incomeSafe" },
+      options,
+    );
+    const unrun = limited.strategies.find((s) => s.key === "floorCeiling")!;
+    expect(unrun.rate).toBeNull();
+    expect(unrun.metrics).toBeNull();
+    expect(unrun.income).toBeNull();
+    expect(hasRun(unrun)).toBe(false);
+    // Constant dollar never cuts, so it is unaffected.
+    const constant = strategy(limited, "constant");
+    expect(constant.rate).toBe(constant.safeRate);
+    expect(constant.metrics.withinCut).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it("reports no safe rate when a market can lose everything too often", () => {
+    // 100% stocks at 40% volatility: more than 1 market in 100 has a year at -100% or worse.
+    const wild = computeWithdrawalComparison(
+      { ...input, equityPct: 100, stockVol: 40, successRate: 99 },
+      DEFAULT_OPTIONS,
+      options,
+    );
+    for (const key of ["constant", "floorCeiling", "dynamicSpending", "guardrails"] as const) {
+      const s = wild.strategies.find((x) => x.key === key)!;
+      expect(s.safeRate).toBeNull();
+      expect(s.incomeSafeRate).toBeNull();
+      expect(hasRun(s)).toBe(false);
+    }
+    // Variable percentage is not searched, and here it runs out in some markets too.
+    const variable = wild.strategies.find((s) => s.key === "variablePercentage")!;
+    expect(variable.safeRateSetByMethod).toBe(true);
+    expect(hasRun(variable) && variable.metrics.success).toBeLessThan(1);
+    // Its figure is the method's own rate, so the share it lasts in is reported beside it.
+    expect(variable.safeRateSuccess).toBeLessThan(0.99);
+    expect(variable.safeRateSuccess).toBe(hasRun(variable) && variable.metrics.success);
+  });
+
+  it("reports how often variable percentage lasts at its own rate, and nothing for a search", () => {
+    const comparison = computeWithdrawalComparison(input, DEFAULT_OPTIONS, options);
+    for (const s of comparison.strategies) {
+      if (s.key === "variablePercentage") expect(s.safeRateSuccess).toBe(1);
+      else expect(s.safeRateSuccess).toBeNull();
+    }
+    // It is the share at the method's rate, whatever rate the comparison runs at.
+    const same = computeWithdrawalComparison(
+      { ...input, equityPct: 100, stockVol: 40, startRate: 15 },
+      { ...DEFAULT_OPTIONS, rateMode: "same" },
+      options,
+    );
+    const variable = same.strategies.find((s) => s.key === "variablePercentage")!;
+    const markets = generatePortfolioPaths({ ...input, equityPct: 100, stockVol: 40 }, 2_000);
+    expect(variable.rate).toBe(0.15);
+    expect(variable.safeRateSuccess).toBeLessThan(1);
+    expect(variable.safeRateSuccess).toBe(
+      successShare(markets, VARIABLE, variable.safeRate!, 0.021),
+    );
+  });
+
+  it("echoes whether guardrails skips inflation raises", () => {
+    const small = { paths: 200 };
+    expect(computeWithdrawalComparison(input, DEFAULT_OPTIONS, small).guardrailsSkipsRaises).toBe(
+      true,
+    );
+    expect(
+      computeWithdrawalComparison(input, { ...DEFAULT_OPTIONS, skipInflationRaise: false }, small)
+        .guardrailsSkipsRaises,
+    ).toBe(false);
+    // With no inflation there is no raise to skip.
+    expect(
+      computeWithdrawalComparison({ ...input, inflationRate: 0 }, DEFAULT_OPTIONS, small)
+        .guardrailsSkipsRaises,
+    ).toBe(false);
+  });
+
+  it("echoes whether guardrails has a largest total cut", () => {
+    const small = { paths: 200 };
+    expect(computeWithdrawalComparison(input, DEFAULT_OPTIONS, small).guardrailsCutLimited).toBe(
+      false,
+    );
+    expect(
+      computeWithdrawalComparison({ ...input, guardCutLimitPct: 40 }, DEFAULT_OPTIONS, small)
+        .guardrailsCutLimited,
+    ).toBe(true);
+  });
+});
+
+describe("a year that loses everything", () => {
+  /** One market: `first` in year 1, then flat. */
+  const market = (first: number): PortfolioPaths => {
+    const returns = new Float64Array(10);
+    returns[0] = first;
+    return { returns, years: 10, paths: 1 };
+  };
+
+  it.each([-1, -1.5, -2, -2.5, -4])("fails every method at a %s return", (first) => {
+    for (const rule of [CONSTANT, FLOOR_CEILING, DYNAMIC, GUARDRAILS_FULL, VARIABLE]) {
+      const run = simulate(market(first), rule, 0.04, 0.021);
+      expect(run.fundedYears[0]).toBe(0);
+      expect(run.balance[0]).toBe(0);
+      expect(Array.from(run.spending)).toEqual(new Array(10).fill(0));
+      expect(successShare(market(first), rule, 0.04, 0.021)).toBe(0);
+    }
+  });
+
+  it("still pays from what a heavy loss leaves", () => {
+    const run = simulate(market(-0.9), CONSTANT, 0.04, 0.021);
+    expect(run.fundedYears[0]).toBeGreaterThan(0);
+    expect(run.spending[0]).toBe(0.04);
+  });
+});
+
+describe("income beyond the acceptable cut", () => {
+  const markets = generatePortfolioPaths(input, 1_000);
+
+  it("is strict where the fixed 20% measure is not, so a floor at the cut counts as held", () => {
+    const atCut: StrategyRule = { kind: "floorCeiling", floor: 0.2, ceiling: 0.2 };
+    const metrics = summarize(simulate(markets, atCut, 0.04, 0.021), 0.2);
+    expect(metrics.everDown20).toBeGreaterThan(0.1);
+    expect(metrics.beyondCut).toBe(0);
+    expect(metrics.withinCut).toBe(metrics.success);
+  });
+
+  it("leaves out a market with no year paid in full", () => {
+    // Two markets: one flat, one that loses everything in year 1.
+    const returns = new Float64Array(20);
+    returns[10] = -1;
+    const metrics = summarize(
+      simulate({ returns, years: 10, paths: 2 }, CONSTANT, 0.04, 0.021),
+      0.2,
+    );
+    expect(metrics.success).toBe(0.5);
+    expect(metrics.beyondCut).toBe(0);
+    expect(metrics.everDown10).toBe(0);
+    expect(metrics.everDown30).toBe(0);
+    expect(metrics.withinCut).toBe(0.5);
+  });
+
+  it("complements the within-cut share when every market lasts", () => {
+    const metrics = summarize(simulate(markets, DYNAMIC, 0.03, 0.021), 0.2);
+    expect(metrics.success).toBe(1);
+    expect(metrics.beyondCut).toBeGreaterThan(0.1);
+    expect(metrics.withinCut + metrics.beyondCut).toBeCloseTo(1, 12);
   });
 });

@@ -1,9 +1,16 @@
 import { generateAssetPaths, generateHistoricalPaths } from "@/utils/swr/engine";
 import { DEFAULTS as SWR_DEFAULTS, SWR_HORIZONS } from "@/utils/swr/presets";
 import type { SwrInput, SwrReturnModel } from "@/utils/swr/types";
-import { DEFAULT_OPTIONS, POOR_MARKET_PERCENTILE, WITHDRAWAL_PATHS } from "./presets";
+import {
+  DEFAULT_OPTIONS,
+  POOR_MARKET_PERCENTILE,
+  SAFE_RATE_MAX,
+  SAFE_RATE_MIN,
+  WITHDRAWAL_PATHS,
+} from "./presets";
 import type {
   IncomeBands,
+  RanStrategy,
   StrategyKey,
   StrategyMetrics,
   StrategyResult,
@@ -23,12 +30,12 @@ import type {
  * takes `rate` in year 1. The balance recursion is the mid-year one of the SWR engines:
  * B' = B(1 + r) - W(1 + r/2). A market fails when the balance reaches zero: the last, partial
  * withdrawal is paid and income is zero from then on. Variable percentage is the exception in its
- * last year, when it takes whatever is left: using up the portfolio is the plan.
+ * last year, when it takes whatever is left: using up the portfolio is the plan. A year that loses
+ * everything (a return of -100% or worse, which the simulated model can draw at high volatility)
+ * leaves nothing to pay from and fails the market for every method.
  */
 
 const TOLERANCE = 1e-9;
-const SAFE_RATE_MIN = 0.001;
-const SAFE_RATE_MAX = 0.5;
 const SAFE_RATE_ITERATIONS = 26;
 /** Range searched for the real return behind a variable-percentage starting rate. */
 const RETURN_MIN = -0.9;
@@ -219,7 +226,8 @@ export function simulate(
           schedule,
         );
       }
-      const affordable = (balance * (1 + r)) / (1 + r / 2);
+      // Nothing is affordable after a total loss; below -200% the ratio would turn positive.
+      const affordable = r > -1 ? (balance * (1 + r)) / (1 + r / 2) : 0;
       if (spendsDown && t === years - 1 && affordable > 0) {
         // Variable percentage plans to use up the portfolio, so its last year takes what is left.
         spending[base + t] = affordable;
@@ -280,7 +288,8 @@ export function successShare(
           schedule,
         );
       }
-      const affordable = (balance * (1 + r)) / (1 + r / 2);
+      // Nothing is affordable after a total loss; below -200% the ratio would turn positive.
+      const affordable = r > -1 ? (balance * (1 + r)) / (1 + r / 2) : 0;
       let paid: number;
       if (spendsDown && t === years - 1 && affordable > 0) {
         paid = affordable;
@@ -306,6 +315,11 @@ export function successShare(
  * Highest first-year rate at which the money lasts in `successRate` of the paths (bisection).
  * With `maxCut` it is the cut-limited safe rate: a path also fails when income falls more than
  * that fraction below the first-year amount.
+ *
+ * Null when even the lowest rate searched misses the target. That is common for the cut-limited
+ * rate of a flexible rule: its cuts follow the market whatever the start, so the share of markets
+ * that stay within the cut levels off below 100% as the rate goes to zero. A rule that meets the
+ * target at every rate searched comes back at the top of the range.
  */
 export function safeRate(
   portfolio: PortfolioPaths,
@@ -313,7 +327,8 @@ export function safeRate(
   successRate: number,
   inflation: number,
   maxCut: number | null = null,
-): number {
+): number | null {
+  if (successShare(portfolio, rule, SAFE_RATE_MIN, inflation, maxCut) < successRate) return null;
   let lo = SAFE_RATE_MIN;
   let hi = SAFE_RATE_MAX;
   for (let i = 0; i < SAFE_RATE_ITERATIONS; i++) {
@@ -375,6 +390,7 @@ export function summarize(run: SimulationRun, maxCut: number): StrategyMetrics {
   const variation = new Float64Array(paths);
   let lasted = 0;
   let within = 0;
+  let beyond = 0;
   let changes = 0;
   let cuts = 0;
   let raises = 0;
@@ -432,11 +448,16 @@ export function summarize(run: SimulationRun, maxCut: number): StrategyMetrics {
     for (let t = 0; t < funded; t++) squares += (spending[base + t] - mean) ** 2;
     variation[p] = mean > 0 ? Math.sqrt(squares / funded) / mean : 0;
 
-    if (funded === years && lowest[p] >= (1 - maxCut) * rate * (1 - TOLERANCE)) within++;
-    const lowestChange = lowest[p] / rate - 1;
-    if (lowestChange <= -0.1 + TOLERANCE) down10++;
-    if (lowestChange <= -0.2 + TOLERANCE) down20++;
-    if (lowestChange <= -0.3 + TOLERANCE) down30++;
+    const heldToCut = lowest[p] >= (1 - maxCut) * rate * (1 - TOLERANCE);
+    if (funded === years && heldToCut) within++;
+    // A market with no year paid in full has no income to compare; `success` reports it.
+    if (funded > 0) {
+      if (!heldToCut) beyond++;
+      const lowestChange = lowest[p] / rate - 1;
+      if (lowestChange <= -0.1 + TOLERANCE) down10++;
+      if (lowestChange <= -0.2 + TOLERANCE) down20++;
+      if (lowestChange <= -0.3 + TOLERANCE) down30++;
+    }
   }
 
   average.sort();
@@ -450,6 +471,7 @@ export function summarize(run: SimulationRun, maxCut: number): StrategyMetrics {
   return {
     success: lasted / paths,
     withinCut: within / paths,
+    beyondCut: beyond / paths,
     avgIncomeMedian: percentile(average, 50),
     avgIncomePoor: percentile(average, poor),
     avgIncomeStrong: percentile(average, strong),
@@ -488,6 +510,11 @@ export function incomeBands(run: SimulationRun): IncomeBands {
     bands.p90.push(percentile(column, 100 - POOR_MARKET_PERCENTILE));
   }
   return bands;
+}
+
+/** Narrows a strategy to one that was run: its rate, metrics and income bands are present. */
+export function hasRun(strategy: StrategyResult): strategy is RanStrategy {
+  return strategy.rate != null;
 }
 
 /** The rules for the current inputs, in display order. */
@@ -605,31 +632,36 @@ export function computeWithdrawalComparison(
   const medianReturn = medianCompoundReturn(portfolio);
 
   const strategies: StrategyResult[] = buildRules(input, options).map(({ key, rule }) => {
-    // Variable percentage cannot run out, so there is no rate to search for: it starts at the
-    // rate the method gives for this retirement length at the median market's return.
+    // Variable percentage takes a share of what is left, so short of a total loss it does not
+    // run out and there is no rate to search for: it starts at the rate the method gives for this
+    // retirement length at the median market's return.
     const setByMethod = rule.kind === "variablePercentage";
     const safe = setByMethod
       ? amortizationRate(medianReturn, input.years)
       : safeRate(portfolio, rule, successRate, inflation);
-    const incomeSafe = staysWithinCut(rule, maxCut)
-      ? safe
-      : safeRate(portfolio, rule, successRate, inflation, maxCut);
+    // A searched rule with no safe rate has no cut-limited one either: that test is stricter.
+    const incomeSafe =
+      safe == null || staysWithinCut(rule, maxCut)
+        ? safe
+        : safeRate(portfolio, rule, successRate, inflation, maxCut);
     const rate =
       options.rateMode === "same"
         ? input.startRate / 100
         : options.rateMode === "incomeSafe"
           ? incomeSafe
           : safe;
-    const run = simulate(portfolio, rule, rate, inflation);
+    const run = rate == null ? null : simulate(portfolio, rule, rate, inflation);
     return {
       key,
       safeRate: safe,
       safeRateSetByMethod: setByMethod,
+      safeRateSuccess:
+        setByMethod && safe != null ? successShare(portfolio, rule, safe, inflation) : null,
       incomeSafeRate: incomeSafe,
       rate,
-      assumedReturn: setByMethod ? impliedReturn(rate, input.years) : null,
-      metrics: summarize(run, maxCut),
-      income: incomeBands(run),
+      assumedReturn: setByMethod && rate != null ? impliedReturn(rate, input.years) : null,
+      metrics: run && summarize(run, maxCut),
+      income: run && incomeBands(run),
     };
   });
 
@@ -640,6 +672,8 @@ export function computeWithdrawalComparison(
     rateMode: options.rateMode,
     maxCutPct: input.maxCutPct,
     medianReturn,
+    guardrailsCutLimited: input.guardCutLimitPct < 100,
+    guardrailsSkipsRaises: options.skipInflationRaise && input.inflationRate > 0,
     returnModel: options.returnModel,
     strategies,
     flooredYears: portfolio.flooredYears,

@@ -84,7 +84,11 @@ export default function InputForm({
   // Negative correlations are valid, so this field must accept a minus sign.
   const correlation = { ...num("correlation"), allowNegative: true };
 
-  const bondPct = isNumber(input.equityPct) ? 100 - input.equityPct : null;
+  // One decimal, so a stock share like 70.7 does not print 29.299999999999997.
+  const bondPct =
+    isNumber(input.equityPct) && input.equityPct >= 0 && input.equityPct <= 100
+      ? +(100 - input.equityPct).toFixed(1)
+      : null;
   const mix = `${summaryValue(input.equityPct)}/${bondPct ?? "—"}`;
   const firstYear =
     isNumber(input.startRate) && isNumber(input.portfolio)
@@ -95,7 +99,13 @@ export default function InputForm({
     isNumber(input.guardBandPct) && input.guardBandPct > 0 && input.guardBandPct < 100
       ? `Around a 4% start: cut above ${(4 * (1 + input.guardBandPct / 100)).toFixed(1)}% of the portfolio, raise below ${(4 * (1 - input.guardBandPct / 100)).toFixed(1)}%.`
       : undefined;
-  const fullRule = options.skipInflationRaise && input.guardNoCutYears === 15;
+  // The Guyton-Klinger rule as published: every guardrails setting at its default.
+  const fullRule =
+    options.skipInflationRaise &&
+    input.guardBandPct === 20 &&
+    input.guardStepPct === 10 &&
+    input.guardNoCutYears === 15 &&
+    input.guardCutLimitPct === 100;
 
   return (
     <>
@@ -134,7 +144,7 @@ export default function InputForm({
               <Stack gap={4} className={`${fieldRowClasses.frame} ${fieldRowClasses.block}`}>
                 <FieldHeader
                   label="Success rate"
-                  description="The share of simulated markets in which the money lasts the whole retirement. It sets each method's safe rate."
+                  description="The share of markets in which the money lasts the whole retirement. It sets each method's safe rate."
                 />
                 <Button.Group aria-label="Success rate" mt={6} style={{ flexWrap: "wrap" }}>
                   {SUCCESS_RATE_PRESETS.map((rate) => (
@@ -168,6 +178,7 @@ export default function InputForm({
                   description="Their own safe rates show how much more a flexible method lets you start with. The cut-limited safe rates also keep income within the acceptable cut. The same rate shows what flexibility does to one starting income."
                 />
                 <SegmentedControl
+                  aria-label="Compare the methods at"
                   value={options.rateMode}
                   onChange={(value) => onOptionsChange({ ...options, rateMode: value as RateMode })}
                   data={[
@@ -287,7 +298,7 @@ export default function InputForm({
                   label="Skip the inflation raise after a losing year"
                   // Mantine's label wraps the description too; keep the name to the label alone.
                   aria-label="Skip the inflation raise after a losing year"
-                  description="No raise for inflation after a year in which the portfolio lost money, while the withdrawal is above the starting rate."
+                  description="No raise for inflation after a year in which the portfolio lost money, while the withdrawal is a larger share of the portfolio than the starting rate. In today's dollars that is a cut of about the inflation rate."
                   labelPosition="left"
                   // The ink primary has no dark-scheme thumb contrast on a switch; the accent does.
                   color="ledger"
@@ -302,8 +313,17 @@ export default function InputForm({
               <UserInputFormItem
                 {...num("guardNoCutYears")}
                 label="No cuts in the last"
-                description="Cuts stop this many years before the end, when less is left to protect. 0 allows cuts throughout."
+                description="Guardrail cuts stop this many years before the end, when less is left to protect. A skipped inflation raise still applies. 0 allows cuts throughout."
                 suffix=" years"
+                additionalText={
+                  isNumber(input.guardNoCutYears) &&
+                  isNumber(input.years) &&
+                  // The first year is the starting rate, so a cut needs a later year outside
+                  // the no-cut years.
+                  input.guardNoCutYears >= input.years - 1
+                    ? "This covers every year after the first, so no guardrail cut is ever made."
+                    : undefined
+                }
               />
               <UserInputFormItem
                 {...num("guardCutLimitPct")}
@@ -386,6 +406,7 @@ export default function InputForm({
                   description="Simulated draws each year from your inputs. Historical sequences replays runs of real years from 16 countries (1871–2020), rescaled to your returns and volatilities."
                 />
                 <SegmentedControl
+                  aria-label="Return model"
                   value={options.returnModel}
                   onChange={(value) =>
                     onOptionsChange({ ...options, returnModel: value as SwrReturnModel })

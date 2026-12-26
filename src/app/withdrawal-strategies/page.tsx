@@ -16,7 +16,7 @@ export default function WithdrawalStrategiesPage() {
     <>
       <Header
         title="Withdrawal Strategies"
-        subtitle="Should your retirement income stay level or bend with the markets? Compare constant dollar, floor and ceiling, dynamic spending, guardrails and variable percentage over the same simulated markets."
+        subtitle="Should your retirement income stay level or bend with the markets? Compare constant dollar, floor and ceiling, dynamic spending, guardrails and variable percentage over the same markets."
         showHomeLink
         eyebrow="08 / Withdrawals"
         status="preview"

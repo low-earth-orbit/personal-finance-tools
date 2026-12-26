@@ -17,6 +17,7 @@ import {
 } from "@/utils/withdrawal-strategies/storage";
 import {
   FIELD_CONSTRAINTS,
+  fieldValue,
   validateWithdrawalInput,
 } from "@/utils/withdrawal-strategies/validation";
 import type {
@@ -31,12 +32,21 @@ import type { FieldValue } from "@/types";
 // Without Worker support (e.g. the unit-test DOM), compute on the main thread instead.
 const hasWorker = typeof Worker !== "undefined";
 
+/** The inputs a result belongs to, to tell when the one on screen is out of date. */
+const signatureOf = (input: WithdrawalInput, options: WithdrawalOptions) =>
+  JSON.stringify([input, options]);
+
 export default function Main() {
   const [input, setInput] = useState<WithdrawalInput>(() => loadInput());
   const [options, setOptions] = useState<WithdrawalOptions>(() => loadOptions());
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
-  const [workerResult, setWorkerResult] = useState<WithdrawalResult | null>(null);
+  /** The signature of the inputs last sent to the worker. */
+  const sentRef = useRef("");
+  const [workerResult, setWorkerResult] = useState<{
+    result: WithdrawalResult;
+    signature: string;
+  } | null>(null);
   const [workerFailed, setWorkerFailed] = useState(false);
 
   const errors = validateWithdrawalInput(input, options.rateMode, options.returnModel);
@@ -61,7 +71,9 @@ export default function Main() {
     const worker = new Worker(new URL("../../workers/withdrawalWorker.ts", import.meta.url));
     worker.onmessage = (event: MessageEvent<WithdrawalWorkerResponse>) => {
       const { requestId, result } = event.data;
-      if (requestId === requestIdRef.current) setWorkerResult(result);
+      if (requestId === requestIdRef.current) {
+        setWorkerResult({ result, signature: sentRef.current });
+      }
     };
     // A worker that fails to load or throws falls back to the main thread.
     worker.onerror = () => setWorkerFailed(true);
@@ -73,6 +85,7 @@ export default function Main() {
     // Bumping the id on invalid input also drops any reply still in flight.
     requestIdRef.current += 1;
     if (!workerRef.current || !debouncedValid) return;
+    sentRef.current = signatureOf(debouncedInput, options);
     workerRef.current.postMessage({
       requestId: requestIdRef.current,
       input: debouncedInput,
@@ -86,13 +99,21 @@ export default function Main() {
     ? null
     : onMainThread
       ? computeWithdrawalComparison(debouncedInput, options)
-      : workerResult;
-  const loading = debouncedValid && result == null;
+      : (workerResult?.result ?? null);
+  const valid = Object.keys(errors).length === 0;
+  // Also while a field that was just fixed is still inside the debounce window.
+  const loading = result == null && (debouncedValid || valid);
+  // The result on screen is for older inputs until the worker answers for the current ones.
+  const updating =
+    result != null &&
+    valid &&
+    !onMainThread &&
+    workerResult?.signature !== signatureOf(input, options);
 
   function handleChange(key: WithdrawalInputKey, value: FieldValue) {
     setInput((prev) => {
       // Keep "" while editing (mirrors the other tools); validation flags it.
-      const next = { ...prev, [key]: value === "" ? value : +value } as WithdrawalInput;
+      const next = { ...prev, [key]: fieldValue(value) } as WithdrawalInput;
       saveInput(next);
       return next;
     });
@@ -124,10 +145,19 @@ export default function Main() {
             onReset={handleReset}
           />
         </Grid.Col>
-        <Grid.Col span={{ base: 12, lg: 7 }} className={layout.result} id="result">
-          <ColumnHeader title="Result" note="Updates as you change inputs" />
+        <Grid.Col
+          span={{ base: 12, lg: 7 }}
+          className={layout.result}
+          id="result"
+          aria-busy={updating || loading}
+        >
+          <ColumnHeader
+            title="Result"
+            note={updating ? "Updating…" : "Updates as you change inputs"}
+          />
           <Result
-            portfolio={typeof input.portfolio === "number" ? input.portfolio : 0}
+            // The debounced value, so the dollar figures change together with the result.
+            portfolio={typeof debouncedInput.portfolio === "number" ? debouncedInput.portfolio : 0}
             result={result}
             loading={loading}
             invalidLabels={(Object.keys(errors) as WithdrawalInputKey[]).map(

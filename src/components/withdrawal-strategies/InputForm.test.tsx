@@ -56,6 +56,67 @@ describe("withdrawal strategies InputForm", () => {
     expect(onChange).toHaveBeenCalledWith("successRate", 95);
   });
 
+  it("rounds the bond share of a fractional stock share", () => {
+    renderForm({ input: { ...DEFAULTS, equityPct: 70.7 } });
+    expect(screen.getByText("29.3% bonds")).toBeInTheDocument();
+  });
+
+  it("shows no bond share for an impossible stock share", () => {
+    renderForm({ input: { ...DEFAULTS, equityPct: 120 } });
+    expect(screen.queryByText(/% bonds$/)).toBeNull();
+  });
+
+  it("says so when the no-cut years leave no year in which guardrails can cut", () => {
+    const note = "This covers every year after the first, so no guardrail cut is ever made.";
+    // The first year is the starting rate, so 15 no-cut years cover a 16-year retirement too.
+    for (const years of [15, 16]) {
+      const { unmount } = renderWithMantine(
+        <InputForm
+          input={{ ...DEFAULTS, years }}
+          options={DEFAULT_OPTIONS}
+          errors={{}}
+          onChange={vi.fn()}
+          onOptionsChange={vi.fn()}
+          onReset={vi.fn()}
+        />,
+      );
+      expect(screen.getByText(note)).toBeInTheDocument();
+      unmount();
+    }
+    const { unmount } = renderWithMantine(
+      <InputForm
+        input={{ ...DEFAULTS, years: 17 }}
+        options={DEFAULT_OPTIONS}
+        errors={{}}
+        onChange={vi.fn()}
+        onOptionsChange={vi.fn()}
+        onReset={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(note)).toBeNull();
+    unmount();
+    renderForm();
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
+  it("calls guardrails the full rule only with every setting at its default", () => {
+    renderForm();
+    expect(screen.getByText("±20% · 10% steps · full rule")).toBeInTheDocument();
+  });
+
+  it("drops the full-rule tag once a largest total cut is set", () => {
+    renderForm({ input: { ...DEFAULTS, guardCutLimitPct: 20 } });
+    expect(screen.getByText("±20% · 10% steps")).toBeInTheDocument();
+  });
+
+  it("names the two mode switches", () => {
+    renderForm();
+    expect(screen.getByRole("radiogroup", { name: "Compare the methods at" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("radiogroup", { name: "Return model", hidden: true }),
+    ).toBeInTheDocument();
+  });
+
   it("describes the guardrails as shares of the portfolio", () => {
     renderForm({ input: { ...DEFAULTS, guardBandPct: 25 } });
     expect(screen.getByText(/cut above 5\.0% of the portfolio, raise below 3\.0%/)).toBeVisible();

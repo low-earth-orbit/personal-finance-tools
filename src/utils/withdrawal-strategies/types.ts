@@ -67,6 +67,8 @@ export interface StrategyMetrics {
   success: number;
   /** Share in which it lasts and income never falls further than the acceptable cut. */
   withinCut: number;
+  /** Share in which income, in a year paid in full, falls further than the acceptable cut. */
+  beyondCut: number;
   avgIncomeMedian: number;
   avgIncomePoor: number;
   avgIncomeStrong: number;
@@ -108,24 +110,41 @@ export interface IncomeBands {
 export interface StrategyResult {
   key: StrategyKey;
   /**
-   * Highest first-year rate at which the money lasts in the target share of markets. Variable
-   * percentage cannot run out, so its rate is the one the method gives for the retirement length
-   * at the median market's return (`safeRateSetByMethod`).
+   * Highest first-year rate at which the money lasts in the target share of markets; null when
+   * even the lowest rate searched misses the target. Variable percentage is not searched: its
+   * rate is the one the method gives for the retirement length at the median market's return
+   * (`safeRateSetByMethod`).
    */
-  safeRate: number;
+  safeRate: number | null;
   safeRateSetByMethod: boolean;
+  /**
+   * Variable percentage: the share of markets in which the money lasts at `safeRate`. Nothing
+   * searched that rate, so it can fall short of the target. Null for a searched rate.
+   */
+  safeRateSuccess: number | null;
   /**
    * Cut-limited safe rate: the highest first-year rate at which, in the target share of markets,
    * the money lasts and income never falls further than the acceptable cut below the first year.
+   * Null when no rate does: the cuts of a flexible method follow the market, whatever the start.
    */
-  incomeSafeRate: number;
-  /** The first-year rate the metrics and bands are for. */
-  rate: number;
+  incomeSafeRate: number | null;
+  /**
+   * The first-year rate the metrics and bands are for; null, with them, when the rate the
+   * comparison asks for does not exist for this method.
+   */
+  rate: number | null;
   /** Variable percentage: the real return its percentages are built on at `rate`; else null. */
   assumedReturn: number | null;
+  metrics: StrategyMetrics | null;
+  income: IncomeBands | null;
+}
+
+/** A strategy that was run at a starting rate. */
+export type RanStrategy = StrategyResult & {
+  rate: number;
   metrics: StrategyMetrics;
   income: IncomeBands;
-}
+};
 
 export interface WithdrawalResult {
   /** Echo of the inputs the result was computed for. */
@@ -137,6 +156,13 @@ export interface WithdrawalResult {
   maxCutPct: number;
   /** Compound real return of the mix in the median market. */
   medianReturn: number;
+  /** Guardrails has a largest total cut set, so its cuts cannot add up without limit. */
+  guardrailsCutLimited: boolean;
+  /**
+   * Guardrails skips the inflation raise after a losing year, which its cut measures count
+   * (false at zero inflation: there is no raise to skip).
+   */
+  guardrailsSkipsRaises: boolean;
   /** The return model the markets were generated with. */
   returnModel: SwrReturnModel;
   strategies: StrategyResult[];

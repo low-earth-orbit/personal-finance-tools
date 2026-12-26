@@ -113,7 +113,7 @@ test("withdrawal strategies compares the five methods", async ({ page }) => {
   await page.getByText("Cut-limited safe rate", { exact: true }).click();
   await expect(page.getByText(/^Each method at its cut-limited safe rate/)).toBeVisible();
   const held = table.getByRole("row", {
-    name: /^Markets in which it lasts and income stays within/,
+    name: /^Markets in which it lasts and income never falls more than/,
   });
   await expect(held.getByRole("cell", { name: "90%" })).toHaveCount(5);
 

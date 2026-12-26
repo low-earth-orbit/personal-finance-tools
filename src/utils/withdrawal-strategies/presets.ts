@@ -8,6 +8,13 @@ export { SUCCESS_RATE_PRESETS };
 /** Simulated markets per run, shared by every strategy (common random numbers). */
 export const WITHDRAWAL_PATHS = 10_000;
 
+/**
+ * First-year rates searched for a safe rate. A method that misses the target even at the lowest
+ * has no safe rate; one that meets it at the highest is reported at that cap.
+ */
+export const SAFE_RATE_MIN = 0.001;
+export const SAFE_RATE_MAX = 0.5;
+
 /** Percentile used for the "poor market" figures; the "strong market" one mirrors it. */
 export const POOR_MARKET_PERCENTILE = 10;
 
