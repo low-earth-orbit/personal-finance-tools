@@ -70,10 +70,9 @@ const TOOLS: Tool[] = [
   },
 ];
 
-function ToolRow({ tool, index }: { tool: Tool; index: number }) {
+function ToolRow({ tool }: { tool: Tool }) {
   const body = (
     <>
-      <span className={classes.number}>{String(index + 1).padStart(2, "0")}</span>
       <span className={classes.text}>
         <span className={classes.title}>{tool.title}</span>
         <span className={classes.description}>{tool.description}</span>
@@ -113,21 +112,15 @@ export default function HomePage() {
         <Container size="xl">
           <section aria-labelledby="tools-heading">
             <div className={classes.listHeader}>
-              <Text span className={classes.listHeaderCell}>
-                No.
-              </Text>
               <Text span id="tools-heading" className={classes.listHeaderCell}>
                 Tools
               </Text>
-              <Text span className={classes.listHeaderCell}>
-                Status
-              </Text>
             </div>
-            <ol className={classes.list}>
-              {TOOLS.map((tool, index) => (
-                <ToolRow key={tool.title} tool={tool} index={index} />
+            <ul className={classes.list}>
+              {TOOLS.map((tool) => (
+                <ToolRow key={tool.title} tool={tool} />
               ))}
-            </ol>
+            </ul>
           </section>
         </Container>
       </main>

@@ -73,7 +73,7 @@ export default function PresetBar({
         align="center"
         gap="xs"
         pb={4}
-        style={{ borderBottom: "1px solid var(--pf-ink)" }}
+        style={{ borderBottom: "1px solid var(--pf-hairline)" }}
       >
         <Eyebrow>Scenario</Eyebrow>
         <Group gap={4}>

@@ -135,15 +135,17 @@ export default function Main() {
     <Container size="xl" pb="xl">
       <Grid gap="xl">
         <Grid.Col span={{ base: 12, lg: 5 }}>
-          <ColumnHeader title="Inputs" />
-          <InputForm
-            input={input}
-            options={options}
-            errors={errors}
-            onChange={handleChange}
-            onOptionsChange={handleOptionsChange}
-            onReset={handleReset}
-          />
+          <div className={layout.inputs}>
+            <ColumnHeader title="Inputs" />
+            <InputForm
+              input={input}
+              options={options}
+              errors={errors}
+              onChange={handleChange}
+              onOptionsChange={handleOptionsChange}
+              onReset={handleReset}
+            />
+          </div>
         </Grid.Col>
         <Grid.Col
           span={{ base: 12, lg: 7 }}

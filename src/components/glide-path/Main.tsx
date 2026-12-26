@@ -184,17 +184,19 @@ export default function Main() {
     <Container size="xl" pb="xl">
       <Grid gap="xl">
         <Grid.Col span={{ base: 12, lg: 5 }}>
-          <ColumnHeader title="Inputs" />
-          <InputForm
-            input={input}
-            errors={errors}
-            returnMode={returnMode}
-            onChange={handleChange}
-            onReturnModeChange={handleReturnModeChange}
-            onReset={handleReset}
-            onGenerate={handleGenerate}
-            generating={computing}
-          />
+          <div className={layout.inputs}>
+            <ColumnHeader title="Inputs" />
+            <InputForm
+              input={input}
+              errors={errors}
+              returnMode={returnMode}
+              onChange={handleChange}
+              onReturnModeChange={handleReturnModeChange}
+              onReset={handleReset}
+              onGenerate={handleGenerate}
+              generating={computing}
+            />
+          </div>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 7 }} className={layout.result} ref={resultRef}>
           <ColumnHeader title="Result" />

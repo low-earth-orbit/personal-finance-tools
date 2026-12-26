@@ -45,10 +45,8 @@ th.cell {
   padding-block: 1rem 0.25rem;
   border-bottom: 1px solid var(--pf-hairline);
   font-family: var(--pf-font-figures);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   text-align: start;
   color: var(--pf-muted);
 }

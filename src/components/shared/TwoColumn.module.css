@@ -1,7 +1,30 @@
-/* Hairline between an input column and a result column once they sit side by side (Mantine lg). */
+/* The input column: a shaded panel, so what you fill in reads apart from what you get back. */
+.inputs {
+  padding: 1rem;
+  border-radius: var(--mantine-radius-md);
+  background: var(--pf-surface);
+}
+
+/* Fields keep the page colour, so they stand out on the shade in both colour schemes. */
+.inputs :global(.mantine-Input-input):not(:disabled, [data-disabled]) {
+  background: var(--mantine-color-body);
+}
+
+/* The panel's edge already opens the column; its first section needs no rule. */
+.inputs :global(.mantine-Accordion-item):first-of-type {
+  border-top-color: transparent;
+}
+
+@media (min-width: 48em) {
+  .inputs {
+    padding: 1.25rem 1.5rem 1.5rem;
+  }
+}
+
+/* Side by side (Mantine lg): the result caption lines up with the one inside the panel. */
 @media (min-width: 75em) {
   .result {
-    border-inline-start: 1px solid var(--pf-hairline);
+    padding-block-start: 1.25rem;
     padding-inline-start: 1.5rem;
   }
 }

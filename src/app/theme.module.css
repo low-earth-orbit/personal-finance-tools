@@ -15,13 +15,7 @@
   padding-inline: 0;
 }
 
-/* Form accordions become numbered ledger sections: 01 Rent, 02 Property, ... */
-.accordion {
-  counter-reset: pf-section;
-}
-
 .accordionItem {
-  counter-increment: pf-section;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -77,15 +71,6 @@
   display: none;
 }
 
-.accordion[data-variant="contained"] .accordionLabel::before {
-  content: counter(pf-section, decimal-leading-zero);
-  font-family: var(--pf-font-figures);
-  font-size: 0.8125rem;
-  font-weight: 400;
-  color: var(--pf-accent);
-  margin-inline-end: 0.75rem;
-}
-
 .accordionContent {
   padding-inline: 0;
 }
@@ -125,7 +110,8 @@
 .badge {
   font-family: var(--pf-font-figures);
   font-weight: 500;
-  letter-spacing: 0.06em;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .button {
@@ -144,18 +130,6 @@
   font-family: var(--pf-font-figures);
   font-size: 0.9375rem;
   text-align: right;
-}
-
-/*
- * Steppers read as one attached control: a single hairline on the input's edge, no split between
- * the up and down halves.
- */
-.controls {
-  border-inline-start: 1px solid var(--pf-border);
-}
-
-.control {
-  border: 0;
 }
 
 /* Keep right-aligned figures clear of a right section (e.g. a unit or loader). */
@@ -187,7 +161,7 @@
 
 /*
  * Tailwind's preflight strips list markers and Mantine does not restore them, so draw ledger
- * markers: mono numbers for ordered lists, a dash for unordered ones.
+ * markers: numbers for ordered lists, a dash for unordered ones.
  */
 .list {
   list-style: none;
@@ -211,7 +185,7 @@
 }
 
 ol.list > .listItem::before {
-  content: counter(pf-li, decimal-leading-zero);
+  content: counter(pf-li) ".";
   color: var(--pf-accent);
 }
 
@@ -265,10 +239,8 @@ ul.list > .listItem::before {
 
 .th {
   font-family: var(--pf-font-figures);
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--mantine-color-dimmed);
   border-bottom: 1px solid var(--pf-ink);
 }

@@ -153,7 +153,6 @@ export const theme = createTheme({
   components: {
     Accordion: Accordion.extend({
       classNames: {
-        root: classes.accordion,
         item: classes.accordionItem,
         control: classes.accordionControl,
         label: classes.accordionLabel,
@@ -187,12 +186,9 @@ export const theme = createTheme({
       classNames: { title: classes.modalTitle },
     }),
     NumberInput: NumberInput.extend({
-      defaultProps: { size: "md" },
-      classNames: {
-        input: classes.numberInput,
-        controls: classes.controls,
-        control: classes.control,
-      },
+      // No stepper buttons; the arrow keys still step the value.
+      defaultProps: { size: "md", hideControls: true },
+      classNames: { input: classes.numberInput },
     }),
     Paper: Paper.extend({
       classNames: { root: classes.paper },

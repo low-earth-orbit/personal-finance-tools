@@ -18,9 +18,7 @@ export default function SwrPage() {
         title="Safe Withdrawal Rates"
         subtitle="How much can you withdraw each year, by stock/bond mix and retirement length? Built from your own return, volatility and correlation assumptions."
         showHomeLink
-        eyebrow="06 / SWR"
         status="new"
-        tags={["Monte Carlo", "Today's dollars", "Stocks + bonds"]}
       />
       <main>
         <SwrApp />

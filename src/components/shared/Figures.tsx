@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import classes from "./Ledger.module.css";
 
-/** Mono uppercase label used above headlines, figures, and table-like groups. */
+/** Small muted label used above headlines, figures, and table-like groups. */
 export function Eyebrow({ children, id }: { children: ReactNode; id?: string }) {
   return (
     <span id={id} className={classes.eyebrow}>
@@ -47,13 +47,9 @@ export function Figure({ label, value, note, info, tone, size = "md" }: FigurePr
   );
 }
 
-/** A ruled row of key figures. */
+/** A row of key figures. */
 export function FigureStrip({ children }: { children: ReactNode }) {
-  return (
-    <div className={classes.figures}>
-      <div className={classes.figuresGrid}>{children}</div>
-    </div>
-  );
+  return <div className={classes.figuresGrid}>{children}</div>;
 }
 
 interface NoticeProps {
