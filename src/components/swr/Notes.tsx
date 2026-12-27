@@ -21,8 +21,8 @@ const Notes = () => {
       </Text>
       <Text size="sm" pb="xs" c="dimmed">
         The variance ratio over 10 years, VR(10), measures memory: 1 means each year is drawn
-        without memory, below 1 means a bad decade tends to be followed by recovery, above 1 means
-        it tends to continue. Historical data across 16 countries over 150 years gives about 0.91
+        without memory, below 1 means bad years tend to be partly made up later, above 1 means they
+        tend to come in runs. Historical data across 16 countries over 150 years gives about 0.91
         for stocks and 2.66 for bonds. The default bond ratio of 1.5 is milder than that, which
         lifts the bond-heavy rows. The model uses a simple one-year memory. With the historical
         ratios, 60/40 closely matches a bootstrap of that history, while all-stock and all-bond rows

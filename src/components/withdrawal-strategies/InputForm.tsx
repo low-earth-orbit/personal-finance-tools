@@ -430,12 +430,12 @@ export default function InputForm({
                   <UserInputFormItem
                     {...num("stockVr")}
                     label="Stock VR(10)"
-                    description="Variance ratio over 10 years. Below 1: a bad decade tends to be followed by recovery. 1 means independent years."
+                    description="Variance ratio over 10 years. Below 1: bad years tend to be partly made up later. 1 means independent years."
                   />
                   <UserInputFormItem
                     {...num("bondVr")}
                     label="Bond VR(10)"
-                    description="Above 1: bond returns persist, so a bad decade tends to continue. 1 means independent years."
+                    description="Above 1: bond returns persist, so bad years tend to come in runs. 1 means independent years."
                   />
                 </>
               )}
