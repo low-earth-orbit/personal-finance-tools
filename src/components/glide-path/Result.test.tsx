@@ -295,15 +295,20 @@ describe("glide-path Result", () => {
     expect(screen.getAllByText("pulled down by the simulations that run out")).not.toHaveLength(0);
   });
 
-  it("says why CE income can exceed the median before guaranteed income starts", () => {
-    const early = { ceIncome: 44300, flatCeIncome: 40000, medianIncome: 36200 };
-    const note = "counts at least your guaranteed income in every year";
-    const { unmount } = renderResult(makeResult({ ...early, params: { guaranteedDelay: 15 } }));
+  it("says when the years before guaranteed income starts pull CE income down", () => {
+    const early = { ceIncome: 15000, flatCeIncome: 14000, medianIncome: 36000 };
+    const params = { guaranteed: 40000, guaranteedDelay: 15 };
+    const note = "pulled down by the years before guaranteed income starts";
+    const { unmount } = renderResult(
+      makeResult({ ...early, medianRetirementBalance: 300000, params }),
+    );
     expect(screen.getByText(note)).toBeInTheDocument();
     unmount();
 
-    renderResult(makeResult({ params: { guaranteedDelay: 15 } }));
+    // A withdrawal above guaranteed income: the years after the portfolio runs out are lower.
+    renderResult(makeResult({ ...early, medianRetirementBalance: 2000000, params }));
     expect(screen.queryByText(note)).toBeNull();
+    expect(screen.getByText("pulled down by the few simulations that run out")).toBeInTheDocument();
   });
 
   it("explains a sharp drop at retirement", () => {

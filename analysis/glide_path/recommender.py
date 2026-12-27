@@ -34,8 +34,8 @@ KEY INPUTS
                               0 = from retirement).
   guaranteed_delay          : years between retirement and the first guaranteed-income payment
                               (e.g. retire at 60, CPP/OAS at 65 → 5). Income is the withdrawal
-                              alone during this bridge; inside u(c) bridge consumption is floored
-                              at `guaranteed_income` (the shortfall itself is still counted).
+                              alone during this bridge; inside u(c) a bridge year counts for at least
+                              $10,000, or `guaranteed_income` if lower (a shortfall still counts).
   bequest_weight, bequest_offset :
                               optional bequest motive θ·u(final balance + k) with the same γ,
                               added once to each path's retirement utility (not discounted).

@@ -41,9 +41,7 @@ interface ResultProps {
 }
 
 const METRIC_HELP = {
-  ce: "Certainty-equivalent income — the steady, guaranteed yearly income that would feel as good as this uncertain plan once the bad years are penalised. It sits below the simple average because shortfalls hurt more than surpluses help.",
-  ceBeforeGuaranteed:
-    "Certainty-equivalent income — the steady, guaranteed yearly income that would feel as good as this uncertain plan once the bad years are penalised. Years before your guaranteed income starts are scored as at least that amount, so this can be higher than the median income, which counts only what you are paid.",
+  ce: "Certainty-equivalent income — the steady, guaranteed yearly income that would feel as good as this uncertain plan once the bad years are penalised. It usually sits below the simple average because shortfalls hurt more than surpluses help.",
   median:
     "Average yearly retirement income, guaranteed income included, in the middle simulation: half average more, half less.",
   badCase: "The same yearly average in a bad case: 1 simulation in 20 averages less than this.",
@@ -206,8 +204,8 @@ interface OptionStats {
   retirementBalance: number;
   ceIncome: number;
   ceDegenerate: boolean;
-  /** Guaranteed income starts after retirement; CE scores the years before as at least it. */
-  waitsForGuaranteed: boolean;
+  /** Guaranteed income starts after retirement and is more than the first-year withdrawal. */
+  lowIncomeAtFirst: boolean;
   /** CE including the bequest term; shown only when a bequest weight is set. */
   welfareCe: number | null;
   medianIncome: number;
@@ -230,12 +228,13 @@ function FundingLine({ stats, withdrawalRate }: { stats: OptionStats; withdrawal
 function ceNote(stats: OptionStats): string {
   if (stats.ceDegenerate) return "bad tails overwhelm the score";
   if (stats.welfareCe != null) return `${formatCAD(stats.welfareCe)}/yr including what you leave`;
-  if (stats.waitsForGuaranteed && stats.ceIncome > stats.medianIncome) {
-    return "counts at least your guaranteed income in every year";
+  // The lowest-income years set the score. They are the ones before guaranteed income starts when
+  // those pay less than it, and otherwise the ones after a portfolio runs out, even in few paths.
+  const pulledDown = stats.ceIncome < CE_PULLED_DOWN * stats.medianIncome;
+  if (pulledDown && stats.lowIncomeAtFirst) {
+    return "pulled down by the years before guaranteed income starts";
   }
-  // Paths that run out fall back to guaranteed income; next to a large withdrawal they set the
-  // score, even when they are few.
-  if (stats.shortfall > 0 && stats.ceIncome < CE_PULLED_DOWN * stats.medianIncome) {
+  if (pulledDown && stats.shortfall > 0) {
     return stats.shortfall < SHORTFALL_HIGHLIGHT_THRESHOLD
       ? "pulled down by the few simulations that run out"
       : "pulled down by the simulations that run out";
@@ -268,7 +267,7 @@ function OutcomeMetrics({ stats, compact = false }: { stats: OptionStats; compac
     <FigureStrip>
       <MetricItem
         label="CE income"
-        help={stats.waitsForGuaranteed ? METRIC_HELP.ceBeforeGuaranteed : METRIC_HELP.ce}
+        help={METRIC_HELP.ce}
         value={ceValue}
         note={ceNote(stats)}
         flagged={stats.ceDegenerate}
@@ -372,7 +371,9 @@ export default function Result({
   const incomeDegenerate = reco.glideBad;
   const flatDegenerate = reco.flatBad;
   const showWelfare = result.params.bequestWeight > 0;
-  const waitsForGuaranteed = result.params.guaranteedDelay > 0;
+  const { guaranteed, guaranteedDelay, withdrawalRate } = result.params;
+  const lowIncomeAtFirst = (retirementBalance: number) =>
+    guaranteedDelay > 0 && (retirementBalance * withdrawalRate) / 100 < guaranteed;
 
   const glide = {
     kind: "glide" as const,
@@ -381,7 +382,7 @@ export default function Result({
       retirementBalance: result.medianRetirementBalance,
       ceIncome: result.ceIncome,
       ceDegenerate: incomeDegenerate,
-      waitsForGuaranteed,
+      lowIncomeAtFirst: lowIncomeAtFirst(result.medianRetirementBalance),
       welfareCe: showWelfare ? result.welfareCe : null,
       medianIncome: result.medianIncome,
       badCaseIncome: result.badCaseIncome,
@@ -396,7 +397,7 @@ export default function Result({
       retirementBalance: result.flatMedianRetirementBalance,
       ceIncome: result.flatCeIncome,
       ceDegenerate: flatDegenerate,
-      waitsForGuaranteed,
+      lowIncomeAtFirst: lowIncomeAtFirst(result.flatMedianRetirementBalance),
       welfareCe: showWelfare ? result.flatWelfareCe : null,
       medianIncome: result.flatMedianIncome,
       badCaseIncome: result.flatBadCaseIncome,

@@ -12,8 +12,8 @@ Conventions (shared with the web engine, src/utils/glide-path/engine.ts):
     years into retirement (0 = at retirement); before then (a bridge) income is the withdrawal;
   * welfare = expected Σ βᵗ·u(consumptionₜ) over retirement years (CRRA u), plus an optional
     bequest term θ·u(final balance + k) with the same γ (θ = 0 by default);
-  * during a bridge, consumption inside u(c) is floored at the later guaranteed income (the
-    spending floor the household would otherwise fall back on); shortfall is still counted;
+  * during a bridge, consumption inside u(c) counts for at least MIN_GUARANTEED_INCOME (or the
+    guaranteed income, if lower), so running out then has a finite cost; shortfall still counts;
   * "depletion" = income shortfall: at least one year the portfolio could not pay the planned
     withdrawal. It does not depend on the amount saved, which scales balance and withdrawal alike.
 """
@@ -30,6 +30,9 @@ from analysis.retirement.withdrawal_strategies import floor_ceiling_withdrawal
 # Numerical floor on consumption inside u(c): prevents log(0)/division blow-ups. Not a modelled
 # spending floor — guaranteed income keeps consumption well above it.
 CONSUMPTION_FLOOR = 1.0
+# Lowest guaranteed income that gives a stable result (real $/yr; the web app's minimum), and the
+# least a bridge year counts for in u(c). Near $0 a few paths that run out decide the score.
+MIN_GUARANTEED_INCOME = 10_000.0
 # k in the bequest term u(final balance + k), real $: keeps the utility of leaving nothing finite.
 BEQUEST_OFFSET = 60_000.0
 
@@ -48,7 +51,7 @@ class Lifecycle:
     ceiling: float               # largest rise above it (fraction)
     gamma: float                 # CRRA risk aversion on retirement consumption
     beta: float                  # annual discount factor within retirement
-    consumption_floor: np.ndarray | None = None  # per-year floor inside u(c) (bridge years)
+    consumption_floor: np.ndarray | None = None  # least each year counts for in u(c) (bridge years)
     bequest_weight: float = 0.0  # θ on u(final balance + bequest_offset); 0 = no bequest motive
     bequest_offset: float = 1.0  # k > 0: keeps u finite when nothing is left
 
@@ -59,7 +62,7 @@ class Lifecycle:
         years = np.arange(retire_years)
         started = years >= guaranteed_delay
         guaranteed = np.where(started, float(guaranteed_income), 0.0)
-        bridge_floor = np.where(started, 0.0, float(guaranteed_income))
+        bridge_floor = np.where(started, 0.0, min(float(guaranteed_income), MIN_GUARANTEED_INCOME))
         # float(): an integer balance with no working years would make the utility arrays integer.
         return cls(accum_years, retire_years, float(current_savings), annual_contribution, guaranteed,
                    withdrawal_rate, floor, ceiling, gamma, beta, bridge_floor,

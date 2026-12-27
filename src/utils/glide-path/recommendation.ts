@@ -30,7 +30,7 @@ const DEGENERATE_CE_FLOOR = 1000;
  * denominator; the shortfall rate is the pass/fail signal.
  *
  * The artifact needs guaranteed income near zero. With a real guaranteed income, consumption
- * never falls below it (bridge years included), so a low CE is a real figure for a plan that
+ * counts for at least that much (at least $10,000 before it starts), so a low CE is a real figure for a plan that
  * mostly lives on that income. The web app requires at least $10,000, so this guards direct
  * engine callers.
  */

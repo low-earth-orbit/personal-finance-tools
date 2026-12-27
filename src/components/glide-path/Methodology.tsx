@@ -95,7 +95,8 @@ export default function Methodology() {
             <Point heading="Before retirement, equity stays high.">
               A market fall while you are saving lowers your balance and your withdrawal together,
               so it cannot cause a shortfall. Only a higher risk aversion (γ of 6 or more) lowers
-              equity clearly before 65.
+              equity clearly before 65. Retiring before your guaranteed income starts lowers it a
+              little.
             </Point>
             <Point heading="About 100% equity is a scenario, not the default.">
               It leans on pre-1990 history, markets that survived, and long nominal bonds as the

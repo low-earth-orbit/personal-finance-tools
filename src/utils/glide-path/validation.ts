@@ -1,6 +1,6 @@
 import { FIELD_CONSTRAINTS as WITHDRAWAL_CONSTRAINTS } from "@/utils/withdrawal-strategies/validation";
 import { MAX_OPT_PATHS } from "./engine";
-import { DEFAULTS, isBorrowCostUsed } from "./presets";
+import { DEFAULTS, MIN_GUARANTEED_INCOME, isBorrowCostUsed } from "./presets";
 import type { GlidePathErrors, GlidePathInput, GlidePathInputKey } from "./types";
 
 interface Constraint {
@@ -27,7 +27,7 @@ export const FIELD_CONSTRAINTS: Record<GlidePathInputKey, Constraint> = {
     label: "Annual contribution",
   },
   guaranteedIncome: {
-    min: 10000,
+    min: MIN_GUARANTEED_INCOME,
     max: 100_000_000,
     step: 10000,
     label: "Guaranteed income",

@@ -706,7 +706,7 @@ class GlidePathMarketTests(unittest.TestCase):
                                annual_contribution=0, guaranteed_income=20_000,
                                withdrawal_rate=0.04, gamma=4.0, beta=1.0, guaranteed_delay=2)
         np.testing.assert_array_equal(life.guaranteed, [0, 0, 20_000, 20_000])
-        np.testing.assert_array_equal(life.consumption_floor, [20_000, 20_000, 0, 0])
+        np.testing.assert_array_equal(life.consumption_floor, [10_000, 10_000, 0, 0])
         no_bridge = self._recommend(retire_years=4)
         bridge = self._recommend(retire_years=4, guaranteed_delay=2)
         # The withdrawal does not grow to fill the bridge: two years of guaranteed income are lost.

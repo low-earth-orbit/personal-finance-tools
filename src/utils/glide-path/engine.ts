@@ -10,8 +10,8 @@
  * Spending: the first year withdraws `withdrawalRate` of the balance the path reaches at
  * retirement. Later years follow the withdrawal-strategies tool's floor-and-ceiling rule, which
  * at the default limits (0 and 0) repeats the first year's real amount. Income is the withdrawal
- * plus guaranteed income from `guaranteedStartAge`; inside u(c), the years before it (a bridge)
- * count for no less than the guaranteed amount. An optional bequest term θ·u(final balance + k)
+ * plus guaranteed income from `guaranteedStartAge`; inside u(c), a year before it (a bridge)
+ * counts for no less than `MIN_GUARANTEED_INCOME`, so running out then has a finite cost. An optional bequest term θ·u(final balance + k)
  * uses the same γ. Supports leverage (equity weight > 1, borrowing at a real cost).
  *
  * Two sampling modes:
@@ -32,6 +32,7 @@ import {
   BEQUEST_OFFSET,
   DEFAULT_ALLOC_CURVE,
   GRID_STEP,
+  MIN_GUARANTEED_INCOME,
   withUnusedFieldsDefaulted,
   type AllocAnchor,
 } from "./presets";
@@ -167,11 +168,11 @@ interface SimCtx {
   retireYears: number;
   disc: Float64Array; // beta^t, length retireYears
   guarArr: Float64Array; // guaranteed income per retirement year (0 before it starts)
-  floorArr: Float64Array; // consumption floor inside u(c) per retirement year (bridge years)
+  floorArr: Float64Array; // lowest income u(c) counts before guaranteed income starts, then 0
   /** Guaranteed income, and the retirement year it starts in. */
   guaranteed: number;
   guaranteedDelay: number;
-  /** βᵗ·u(guaranteed income alone) per retirement year: the years after a portfolio runs out. */
+  /** βᵗ·u(income without a withdrawal) per retirement year: the years after a portfolio runs out. */
   noDrawU: Float64Array;
   bequestWeight: number; // θ; 0 = money left at death is worth nothing
   bequestOffset: number; // k > 0 in u(final balance + k)
@@ -295,7 +296,7 @@ function simulatePaths(
     let fullU = 0;
     if (constantDollar && retireFrom < endYear) {
       if (retireFrom - accumYears < guaranteedDelay) {
-        bridgeU = crra(Math.max(first, guaranteed, FLOOR));
+        bridgeU = crra(Math.max(first, floorArr[0], FLOOR));
       }
       fullU = crra(Math.max(guaranteed + first, FLOOR));
     }
@@ -575,7 +576,8 @@ export function recommendGlidePath(
   const { gridMean, gridVol } = buildGridStats(grid, curve, input.inflation, input.borrowCost);
 
   // Guaranteed income starts `guaranteedDelay` years into retirement; income before then is the
-  // withdrawal alone. Inside u(c), those bridge years count for at least the guaranteed amount.
+  // withdrawal alone. Inside u(c), those bridge years count for at least the lowest guaranteed
+  // income the app accepts: at $0 a few paths that run out early would decide the whole score.
   const guaranteed = input.guaranteedIncome;
   const guaranteedDelay = Math.max(
     0,
@@ -586,7 +588,7 @@ export function recommendGlidePath(
   for (let t = 0; t < retireYears; t++) {
     const started = t >= guaranteedDelay;
     guarArr[t] = started ? guaranteed : 0;
-    floorArr[t] = started ? 0 : guaranteed;
+    floorArr[t] = started ? 0 : Math.min(guaranteed, MIN_GUARANTEED_INCOME);
   }
   const bequestWeight = Math.max(0, input.bequestWeight ?? 0);
   const disc = new Float64Array(retireYears);
@@ -658,9 +660,7 @@ export function recommendGlidePath(
   }
 
   const crra = crraUtility(gamma);
-  // Income is the guaranteed amount alone, in a bridge year too (its floor inside u(c)).
-  const noDrawUtility = crra(Math.max(guaranteed, FLOOR));
-  const noDrawU = disc.map((d) => d * noDrawUtility);
+  const noDrawU = disc.map((d, t) => d * crra(Math.max(guarArr[t], floorArr[t], FLOOR)));
 
   // Build the optimization context (opt paths), stats context (stats paths), and the
   // flat-selection context. The three share everything except the sampled paths.

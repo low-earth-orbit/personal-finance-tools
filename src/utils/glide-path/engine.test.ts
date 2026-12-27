@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULTS, DEFAULT_ALLOC_CURVE, type AllocAnchor } from "./presets";
+import { DEFAULTS, DEFAULT_ALLOC_CURVE, MIN_GUARANTEED_INCOME, type AllocAnchor } from "./presets";
 import {
   buildEquityGrid,
   crraUtility,
@@ -149,6 +149,24 @@ describe("recommendGlidePath", () => {
     // The withdrawal does not grow to fill the bridge.
     expect(bridge.medianIncome).toBeLessThan(noBridge.medianIncome);
     expect(bridge.ceIncome).toBeLessThan(noBridge.ceIncome);
+  });
+
+  it("scores the years before guaranteed income on what they pay", () => {
+    // About $12,000 a year from 55, then $40,000 more from 70.
+    const plan = { retirementAge: 55, guaranteedStartAge: 70, guaranteedIncome: 40_000 };
+    const r = recommendGlidePath(base({ ...plan, annualContribution: 5_000 }));
+    expect(r.ceIncome).toBeLessThan(r.badCaseIncome);
+  });
+
+  it("keeps a finite score when portfolios run out before guaranteed income starts", () => {
+    const r = recommendGlidePath(
+      base({ retirementAge: 45, guaranteedStartAge: 65, withdrawalRate: 6 }),
+      undefined,
+      0,
+      "forward-block",
+    );
+    expect(r.depletion).toBeGreaterThan(0.2);
+    expect(r.ceIncome).toBeGreaterThan(MIN_GUARANTEED_INCOME);
   });
 
   it("reports welfare CE equal to CE income without a bequest weight", () => {

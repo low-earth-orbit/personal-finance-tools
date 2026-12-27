@@ -54,12 +54,9 @@ import argparse
 from .markets import DATASETS, CMA_CURVE, RETURN_MODES
 from .recommender import recommend_glide_path
 from .report import format_summary, plot_glide_path, run_demo
-from .simulate import BEQUEST_OFFSET
+from .simulate import BEQUEST_OFFSET, MIN_GUARANTEED_INCOME
 
 # --compare-modes: (label, engine overrides). The last row is the post-1990 monetary regime.
-# Guaranteed income below this (the web app's minimum) leaves the score to a few depleted years.
-MIN_RELIABLE_GUARANTEED = 10_000.0
-
 COMPARE_MODES = (
     ("iid-mc", {"return_mode": "iid-mc"}),
     ("forward-block", {"return_mode": "forward-block"}),
@@ -103,8 +100,8 @@ def load_curve(path):
 
 
 def _print_reliability_note(params):
-    if params["guaranteed_income"] < MIN_RELIABLE_GUARANTEED:
-        print(f"  WARNING: guaranteed income is below ${MIN_RELIABLE_GUARANTEED:,.0f}/yr, so the few "
+    if params["guaranteed_income"] < MIN_GUARANTEED_INCOME:
+        print(f"  WARNING: guaranteed income is below ${MIN_GUARANTEED_INCOME:,.0f}/yr, so the few "
               "simulations that run out decide the\n  score. The schedule, CE and comparison can "
               "change a lot with the random seed.")
 

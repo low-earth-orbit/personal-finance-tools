@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recommendGlidePath } from "./engine";
-import { DEFAULTS, DEFAULT_ALLOC_CURVE } from "./presets";
+import { DEFAULTS, DEFAULT_ALLOC_CURVE, MIN_GUARANTEED_INCOME } from "./presets";
 import type { GlidePathInput, GlidePathReturnMode } from "./types";
 import { sampleBlockPaths } from "@/utils/jst/blockBootstrap";
 import { fillNormals } from "@/utils/rng";
@@ -93,7 +93,7 @@ function simulate(input: GlidePathInput, weights: number[], returns: Returns, n:
       balance = planned > affordable ? 0 : balance * (1 + r) - paid * (1 + r / 2);
       const started = input.retirementAge + t >= input.guaranteedStartAge;
       const received = paid + (started ? input.guaranteedIncome : 0);
-      const scored = Math.max(received, input.guaranteedIncome);
+      const scored = started ? received : Math.max(received, MIN_GUARANTEED_INCOME);
       utility += (input.beta ** t * scored ** (1 - input.gamma)) / (1 - input.gamma);
       paidSoFar += received;
     }
@@ -160,7 +160,15 @@ describe("recommendGlidePath against a plain simulation of the same draws", () =
     ["constant dollars, iid", { ...early, withdrawalRate: 5 }, "iid-mc", 0],
     [
       "floor and ceiling with leverage, historical sequences, re-rolled",
-      { ...early, withdrawalRate: 8, floorPct: 15, ceilingPct: 20, maxEquityPct: 150, gamma: 3 },
+      {
+        ...early,
+        guaranteedStartAge: 72, // late enough that some paths run out first
+        withdrawalRate: 8,
+        floorPct: 15,
+        ceilingPct: 20,
+        maxEquityPct: 150,
+        gamma: 3,
+      },
       "forward-block",
       3, // a draw whose selection and reporting samples prefer different constant weights
     ],

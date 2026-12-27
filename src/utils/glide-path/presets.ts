@@ -89,6 +89,13 @@ export const DEFAULTS = {
 /** k in the bequest term u(money left + k), real $: keeps the utility of leaving nothing finite. */
 export const BEQUEST_OFFSET = 60_000;
 
+/**
+ * Lowest guaranteed income the app accepts (real $/yr), and the least a year before guaranteed
+ * income starts counts for in the score. Near $0, CRRA utility lets a few paths that run out
+ * decide the result.
+ */
+export const MIN_GUARANTEED_INCOME = 10_000;
+
 /** Discrete grid step for the equity-weight search (fraction of equity). */
 export const GRID_STEP = 0.05;
 
