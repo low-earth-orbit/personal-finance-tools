@@ -29,7 +29,7 @@ It assumes you know personal-finance basics (asset allocation, safe withdrawal r
 
 Default household: age 25 with nothing saved, $10k/yr contributions for 40 years, retirement at 65 for 30 years, withdrawing **4% of the balance at retirement** and the same real amount every year after, $20k a year of guaranteed income (CPP/OAS/DB), risk aversion γ = 4 and time preference β = 0.98. The median balance at retirement is about $1.04M.
 
-1. **Before retirement, hold ~100% equity, in both models.** Withdrawals are a share of the balance, so a market fall while saving lowers income but cannot cause a shortfall. Only a higher risk aversion (γ of 6 or more) lowers equity clearly before 65 (§2d); retiring before guaranteed income starts lowers it a little (see [Applying this](#applying-this)).
+1. **Before retirement, hold ~100% equity, in both models.** Withdrawals are a share of the balance, so a market fall while saving lowers income but cannot cause a shortfall. For the default household only a higher risk aversion (γ of 6 or more) lowers equity clearly before 65 (§2d). Saving much more ($50k a year), or retiring before guaranteed income starts (see [Applying this](#applying-this)), can bring it to about 75–80% in the last working years, mostly under iid.
 2. **In retirement, the return model decides.** Under iid, equity drops to 30–40% at 65 and climbs back to 95–100% over 20–25 years (§2b). Under forward-block it dips to about 80% for a few years, and a constant 100% for life does as well within 0.3% of certainty-equivalent (CE) income (§3a).
 3. **Under iid the drop at retirement is worth ~5% of CE income over the best constant weight; the shape after it is worth little.** A two-number plan, 100% equity until 65 and 40% after, gets about 90% of that gain. Within retirement alone, the glide beats the best constant weight by 0.6% (§2e).
 4. **A higher withdrawal rate wants more equity, not less.** Under iid, equity at 65 is 20% for a 3% withdrawal, 30–35% for 4% and 60% for 5%, with shortfalls of 0.5%, 12% and 37% (§2f).
@@ -48,7 +48,7 @@ The app recommends what the selected model's simulation produces: the optimized 
 - **Leverage earns little.** Allowing up to 150% equity raised the default plan's CE by 1.6% under iid and 2.1% under forward-block ($825 and $1,050 a year), almost all of it from borrowing before age 60 at a 2% real cost. That ignores margin calls, rate changes and behaviour, and is close to the model's own uncertainty.
 - **The lowest withdrawal rate the app accepts is 3%.** Below it the portfolio almost never runs out, every retirement allocation pays about the same income, and the "best" path is noise (§2f). If you plan to spend less than 3%, the allocation is a question about what you leave behind, not about your income.
 - **Bequest weight (Python only; the web app fixes θ = 0).** A weight θ of 0.25 or 0.5 gives money left at the end some value (§1.4). With γ = 4 a large estate adds little utility: neither weight moved the default plan by more than one 5pp grid step at a 4% withdrawal, or at all at 3%.
-- **Guaranteed-income start age.** A start age after retirement models a bridge until CPP/OAS/DB begins (§1.1). The withdrawal does not rise to fill the gap, so income is lower until it starts. Retiring at 60 for 35 years with $20k from 65 gives a CE of $34.9k, against $43.7k with the income from 60 and $31.0k with it from 70 (iid). A later start also lowers stocks a little before retirement (to 80% in the last five working years), because the first years then rest on the withdrawal alone. Shortfall is 22% in all three.
+- **Guaranteed-income start age.** A start age after retirement models a bridge until CPP/OAS/DB begins (§1.1). The withdrawal does not rise to fill the gap, so income is lower until it starts. Retiring at 60 for 35 years with $20k from 65 gives a CE of $34.9k, against $43.7k with the income from 60 and $31.0k with it from 70 (iid). Shortfall is 22% in all three. A later start also lowers stocks before retirement under iid, to 80% in the last five working years, because the first years then rest on the withdrawal alone. Under forward-block this plan stays at 100% until retirement.
 - **The app's bonds are nominal.** Its bond asset is the forward curve's bond (iid) or JST long government bonds (forward-block). Real-return bonds are research only (§4). If your bonds are mostly real-return bonds, see §4c: they support more bonds in retirement than the app's historical sequences show.
 
 ---
@@ -84,7 +84,7 @@ The app recommends what the selected model's simulation produces: the optimized 
 | **SWR, success rate** | Safe withdrawal rate: the highest initial withdrawal, as a share of the starting balance, that a constant-dollar plan sustains in a given share of paths (the success rate). |
 | **CRRA utility, γ** | A dollar matters more when consumption is low, and a given _percentage_ gamble is disliked equally at any income level. γ sets how strongly: 4 is the base case, ~1–10 the plausible range. |
 | **β** | Time preference: each later year's utility is weighted by β per year (0.98). |
-| **Certainty-equivalent (CE) income** | The guaranteed constant annual consumption the household would value the same as the risky plan. It sits below average spending because bad outcomes hurt more than good ones help. It is the headline welfare measure. |
+| **Certainty-equivalent (CE) income** | The guaranteed constant annual consumption the household would value the same as the risky plan. It usually sits below average spending because bad outcomes hurt more than good ones help; §1.1 gives the exception. It is the headline welfare measure. |
 | **Median / bad-case income** | Each simulated retirement's average yearly income: the middle simulation, and the one with only 5% below it. |
 | **Income shortfall** | The share of simulated retirements with at least one year in which the portfolio could not pay the planned withdrawal ("depletion" in the code). |
 | **Regret** | The CE a choice loses against the best choice for a given scenario. _Maximum regret_ is the worst such loss across scenarios. |
@@ -114,7 +114,7 @@ The app recommends what the selected model's simulation produces: the optimized 
 
 - **Accumulation:** the starting balance plus fixed real contributions, made mid-year. Consumption while working does not depend on the allocation, so the accumulation allocation matters only through the balance it hands to retirement.
 - **Retirement:** a fixed horizon, with no mortality weighting. The portfolio pays a withdrawal mid-year on top of guaranteed income. Wealth left at the end is worth nothing unless a bequest weight is set (§1.4).
-- **Guaranteed-income start age:** guaranteed income starts at retirement by default. A later start models a _pre-pension bridge_: the guaranteed income is 0 until it starts, and the withdrawal stays as the rule sets it. Bridge years are scored on that withdrawal, but on no less than $10,000, the lowest guaranteed income the app accepts (§1.6). The engine needs some such minimum: without it, a portfolio that runs out before the pension starts scores close to −∞, and retiring at 55 with the pension from 70 (4%, historical sequences) gives a CE of about $20 a year. The shortfall is still counted, and median and bad-case income count only what is paid. If withdrawals are below $10,000, raising them during the bridge adds nothing to the score, and CE can slightly exceed the median income.
+- **Guaranteed-income start age:** guaranteed income starts at retirement by default. A later start models a _pre-pension bridge_: the guaranteed income is 0 until it starts, and the withdrawal stays as the rule sets it. Bridge years are scored on that withdrawal, but on no less than $10,000, the lowest guaranteed income the app accepts (§1.6), or the guaranteed income itself if that is lower (possible only in Python). The engine needs some such minimum: without it, a portfolio that runs out before the pension starts scores close to −∞, and retiring at 55 with the pension from 70 (4%, historical sequences) gives a CE of about $20 a year. The shortfall is still counted, and median and bad-case income count only what is paid. If withdrawals are below $10,000, raising them during the bridge adds nothing to the score, and CE can exceed the median income: by 7% when saving $2,000 a year, retiring at 55 and receiving $10,000 from 70, and by more with a longer bridge.
 
 ### 1.2 Spending rule
 
@@ -125,7 +125,7 @@ first        = withdrawal rate · balance at retirement
 plannedₜ     = withdrawal rate · start-of-year balanceₜ,
                kept between (1 − max cut)·first and (1 + max raise)·first
 withdrawalₜ  = min(plannedₜ, what the portfolio can afford)
-consumptionₜ = guaranteed incomeₜ + withdrawalₜ    (scored as ≥ $10,000 during a bridge)
+consumptionₜ = guaranteed incomeₜ + withdrawalₜ    (during a bridge, scored as ≥ $10,000 or guaranteed income if lower)
 ```
 
 - **Cut 0% / raise 0% (the default):** the first year's amount in constant real dollars until the money runs out, then guaranteed income only. This is the "4% rule".
@@ -190,21 +190,22 @@ Three independent sets of simulated paths keep the comparison honest: the glide 
 
 **Simplicity rule (web app).** The app recommends the constant weight unless the glide beats it by more than 1% on CE income or by more than 1 point on shortfall (`SIMPLICITY_*` in [`recommendation.ts`](../../src/utils/glide-path/recommendation.ts)). With a bequest weight (direct engine calls only; the app fixes θ = 0), the gate still compares spending CE, not welfare CE, which swings widely on tiny differences when a plan is well funded.
 
-The 1% gate was checked on 96 plans: both return modes; withdrawal rates of 3%, 3.5%, 4% and 5%; limits 0/0, 15/20 and 90/200; γ 3 and 6; guaranteed income $20k and $40k; two seeds each.
+The 1% gate was checked on 96 plans: both return modes; withdrawal rates of 3%, 3.5%, 4% and 5%; limits 0/0, 15/20 and 90/200; γ 3 and 6; guaranteed income $20k and $40k; two seeds each. In all of them guaranteed income starts at retirement.
 
-- **Historical sequences:** the glide's edge was at most 0.5%, so the constant weight is always recommended.
+- **Historical sequences:** the glide's edge was at most 0.5%, so the constant weight was recommended every time.
 - **iid, fixed withdrawals:** the edge was 0.3–5.2% (median 1.5%), so the glide usually wins. With 15/20 limits the median edge was 0.2% (at most 3.7%), and with 90/200 at most 0.1%.
 - **Noise:** changing the seed moved a plan's CE by up to 1.2%, but the glide's edge by at most 0.25 points, because both allocations share the same paths. 2 of the 96 picks changed with the seed.
+- **Long bridges are an exception.** A few paths that run out before guaranteed income starts then carry much of the score, so the glide can win under historical sequences too, with more noise. Saving $50k a year, retiring at 55 and receiving $40k from 70, its edge was 1.6–3.3% across four seeds.
 
 The Python CLI has no simplicity rule; it flags the constant weight when its CE beats the glide's by more than 5%. Both always report the raw optimized glide.
 
 **Ties.** Weights that score exactly or almost exactly the same go to the middle of the tied range, for the optimizer's starting weight and for the best constant weight; a first-wins rule would report 0% equity, a corner the objective did not choose.
 
-**What the app reports.** For each allocation: CE income, median and bad-case income, shortfall, the median money left at the end, and the median balance at retirement with the first-year withdrawal it pays. When the optimized glide is a single weight (common with wide spending limits or high withdrawal rates) it is the constant allocation, and the app shows it once. When the preferred allocation has a shortfall of 15% or more, the app states no preference and shows both side by side. It says so when a few paths that run out pull CE income far below the median, which happens with large portfolios. A "Test another simulation sample" button reruns the same plan on fresh paths to show how much of the result is Monte Carlo noise.
+**What the app reports.** For each allocation: CE income, median and bad-case income, shortfall, the median money left at the end, and the median balance at retirement with the first-year withdrawal it pays. When the optimized glide is a single weight (common with wide spending limits or high withdrawal rates) it is the constant allocation, and the app shows it once. When the preferred allocation has a shortfall of 15% or more, the app states no preference and shows both side by side. When CE income is far below the median, a note says what pulls it down: paths that run out (common with large portfolios), or the years before guaranteed income starts. A "Test another simulation sample" button reruns the same plan on fresh paths to show how much of the result is Monte Carlo noise.
 
 ### 1.6 Scope limits
 
-- **Guaranteed income is required.** Without it, a depleted year drives consumption to ~$0, where CRRA utility plunges toward −∞ and a handful of ruined paths decide the comparison. Raising the floor would invent income; scoring only surviving paths would make every γ agree. The app therefore requires ≥ $10,000 of guaranteed income; Python accepts less and prints a warning: its schedule, the saving years included, then changes with the random seed, and the comparison with a constant weight is inconclusive. A bridge is handled by the $10,000 minimum in §1.1.
+- **Guaranteed income is required.** Without it, a depleted year drives consumption to ~$0, where CRRA utility plunges toward −∞ and a handful of ruined paths decide the comparison. Raising the floor would invent income; scoring only surviving paths would make every γ agree. The app therefore requires ≥ $10,000 of guaranteed income; Python accepts less and prints a warning: its schedule, the saving years included, then changes with the random seed, and the comparison with a constant weight is inconclusive. A bridge is handled by the minimum in §1.1.
 - **Large portfolios lean on the same tail.** With guaranteed income small next to the withdrawal, running out is a large percentage loss, and the few paths where it happens dominate CE.
 - **Undetermined allocation.** With no savings and no contributions there is nothing to withdraw, so every allocation ties. Both engines reject this input.
 - **Final retirement step.** With no bequest weight, the last step's allocation barely matters (the last year with 1-year steps, the last five years in the app). It is reported (the `end` column) but left out of the retirement slope and the tent whenever at least two earlier retirement steps exist; read it loosely.
@@ -659,7 +660,7 @@ Where inflation mattered, US-linked bonds hedged about 90% of Canadian 10-year i
 | --- | --- |
 | ACO: ~100% equity, flat | **Reproduced** under forward-block: a constant 100% is within 0.3% of the best path with any spending rule. Under iid it is reproduced for the saving years, and for retirement only when spending may be cut widely or the withdrawal rate is very high (6%). With a fixed 4% withdrawal, iid prefers 30–40% equity at 65, worth ~5% of CE. |
 | ERN / Kitces–Pfau: rising retirement glide | The drop-then-rise shape appears under iid with fixed withdrawals, and is worth almost nothing under forward-block. ERN's SWR boost does **not** reproduce under iid (§2a): the rising glide only ties the best constant weight. |
-| ACO: target-date funds sell stocks too early | Agreed at γ ≤ 4: neither of the app's return models lowers equity before retirement. At γ = 8 both do (§2d). |
+| ACO: target-date funds sell stocks too early | Agreed for the default household at γ ≤ 4: neither of the app's return models lowers equity before retirement. At γ = 8 both do (§2d). |
 
 **Why our iid path differs from ACO's.** Three differences pull iid with fixed withdrawals away from 100% in retirement:
 

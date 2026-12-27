@@ -701,6 +701,24 @@ class GlidePathMarketTests(unittest.TestCase):
         self.assertEqual(base["first_year_withdrawal"],
                          round(0.04 * base["median_retirement_balance"]))
 
+    def test_bridge_years_are_scored_on_the_withdrawal_with_a_minimum(self):
+        sample, market = self._fixed_market(np.zeros((4, 1)))
+        for savings, income, scored in ((1_000_000, 20_000, [40_000, 40_000, 60_000, 60_000]),
+                                        (100_000, 20_000, [10_000, 10_000, 24_000, 24_000]),
+                                        (100_000, 5_000, [5_000, 5_000, 9_000, 9_000])):
+            with self.subTest(savings=savings, income=income):
+                life = Lifecycle.build(accum_years=0, retire_years=4, current_savings=savings,
+                                       annual_contribution=0, guaranteed_income=income,
+                                       withdrawal_rate=0.04, gamma=4.0, beta=1.0, guaranteed_delay=2)
+                out = path_outcomes(np.ones(4), sample, market, life)
+                expected = crra(np.array(scored, dtype=float), 4.0).sum()
+                self.assertAlmostEqual(out["total_utility"] / expected, 1.0, places=12)
+                # Reported income and its variation count what is paid, not the minimum.
+                draw = 0.04 * savings
+                paid = np.array([draw, draw, draw + income, draw + income])
+                self.assertAlmostEqual(out["median_income"], paid.mean(), places=6)
+                self.assertAlmostEqual(out["income_cv"], paid.std() / paid.mean(), places=12)
+
     def test_guaranteed_delay_zeroes_income_during_bridge(self):
         life = Lifecycle.build(accum_years=0, retire_years=4, current_savings=1e6,
                                annual_contribution=0, guaranteed_income=20_000,

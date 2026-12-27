@@ -94,9 +94,9 @@ export default function Methodology() {
             </Point>
             <Point heading="Before retirement, equity stays high.">
               A market fall while you are saving lowers your balance and your withdrawal together,
-              so it cannot cause a shortfall. Only a higher risk aversion (γ of 6 or more) lowers
-              equity clearly before 65. Retiring before your guaranteed income starts lowers it a
-              little.
+              so it cannot cause a shortfall. In the default plan only a higher risk aversion (γ of
+              6 or more) lowers equity clearly before 65. Saving much more, or retiring before your
+              guaranteed income starts, can bring it to about 75–80% in the last working years.
             </Point>
             <Point heading="About 100% equity is a scenario, not the default.">
               It leans on pre-1990 history, markets that survived, and long nominal bonds as the
@@ -115,7 +115,9 @@ export default function Methodology() {
             <Point heading="Guaranteed income mostly changes the constant mix.">
               With $10,000 a year of CPP, OAS or pension income the best constant weight is 60%
               equity; with $40,000 it is 100%. The path that changes with age barely moves. The tool
-              needs at least $10,000; with none, rare depleted years dominate the score.
+              needs at least $10,000; with none, rare depleted years dominate the score. For the
+              same reason, a year before that income starts counts for at least $10,000 in the
+              score.
             </Point>
           </Stack>
         </SimpleGrid>

@@ -162,8 +162,7 @@ def path_outcomes(weights, sample, market, life):
     retirement_balance = bal
     first = life.withdrawal_rate * bal
     disc = life.discount
-    income = np.zeros(n)
-    consumption = np.empty((life.retire_years, bal.shape[0]))
+    income = np.empty((life.retire_years, n))  # what is paid, without the bridge minimum
     util = np.zeros(bal.shape[0])
     # A portfolio wiped out before retirement plans to withdraw nothing: a shortfall from year one.
     shortfall = first <= 0.0
@@ -171,9 +170,8 @@ def path_outcomes(weights, sample, market, life):
         i = life.accum_years + t
         r = market.annual_returns(weights[i], sample, i)
         bal, withdrawal, planned = _retirement_year(bal, first, r, life)
-        consumption[t] = _consumption(life, t, withdrawal)
-        util += disc[t] * crra(consumption[t], life.gamma)
-        income += life.guaranteed[t] + withdrawal
+        util += disc[t] * crra(_consumption(life, t, withdrawal), life.gamma)
+        income[t] = life.guaranteed[t] + withdrawal
         # With a deep floor the planned withdrawal follows the balance and is almost always
         # affordable, so shortfall is ~0; read CE / income CV for tail risk there.
         shortfall |= withdrawal < planned
@@ -183,7 +181,7 @@ def path_outcomes(weights, sample, market, life):
     bequest_gain = float(bequest_u.mean()) - (
         life.bequest_weight * float(crra(life.bequest_offset, life.gamma))
         if life.bequest_weight else 0.0)
-    median_income, bad_case_income = np.quantile(income / life.retire_years, (0.5, 0.05))
+    median_income, bad_case_income = np.quantile(income.mean(axis=0), (0.5, 0.05))
     return {
         "ce_income": ce_from_util(util.mean() / disc.sum(), life.gamma),
         "welfare_ce": ce_from_util((util.mean() + bequest_gain) / disc.sum(), life.gamma),
@@ -194,6 +192,6 @@ def path_outcomes(weights, sample, market, life):
         "median_retirement_balance": float(np.median(retirement_balance)),
         "median_bequest": float(np.median(bal)),
         "depletion": float(shortfall.mean()),
-        # Mean over paths of each path's coefficient of variation of spending over time.
-        "income_cv": float(np.mean(consumption.std(axis=0) / consumption.mean(axis=0))),
+        # Mean over paths of each path's coefficient of variation of income over time.
+        "income_cv": float(np.mean(income.std(axis=0) / income.mean(axis=0))),
     }

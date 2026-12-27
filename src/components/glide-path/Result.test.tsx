@@ -295,20 +295,32 @@ describe("glide-path Result", () => {
     expect(screen.getAllByText("pulled down by the simulations that run out")).not.toHaveLength(0);
   });
 
-  it("says when the years before guaranteed income starts pull CE income down", () => {
-    const early = { ceIncome: 15000, flatCeIncome: 14000, medianIncome: 36000 };
+  describe("when guaranteed income starts after retirement", () => {
+    // The glide withdraws $12,000 in the first year (below guaranteed income), the constant $80,000.
+    const low = { ceIncome: 15000, flatCeIncome: 14000, medianIncome: 36000 };
+    const balances = { medianRetirementBalance: 300000, flatMedianRetirementBalance: 2000000 };
     const params = { guaranteed: 40000, guaranteedDelay: 15 };
-    const note = "pulled down by the years before guaranteed income starts";
-    const { unmount } = renderResult(
-      makeResult({ ...early, medianRetirementBalance: 300000, params }),
-    );
-    expect(screen.getByText(note)).toBeInTheDocument();
-    unmount();
+    const early = "pulled down by the years before guaranteed income starts";
+    const neutral = "pulled down by the lowest-income years";
 
-    // A withdrawal above guaranteed income: the years after the portfolio runs out are lower.
-    renderResult(makeResult({ ...early, medianRetirementBalance: 2000000, params }));
-    expect(screen.queryByText(note)).toBeNull();
-    expect(screen.getByText("pulled down by the few simulations that run out")).toBeInTheDocument();
+    it("names the early years only for an option that withdraws less than it", () => {
+      // High shortfall shows both options as full cards.
+      const short = { depletion: 0.3, flatDepletion: 0.3 };
+      renderResult(makeResult({ ...low, ...balances, ...short, params }));
+      expect(screen.getAllByText(early)).toHaveLength(1);
+      expect(screen.getAllByText(neutral)).toHaveLength(1);
+      expect(screen.queryByText(/simulations that run out/)).toBeNull();
+    });
+
+    it("says nothing about them when CE income is near the median or there is no wait", () => {
+      const near = renderResult(makeResult({ ...low, ...balances, ceIncome: 33000, params }));
+      expect(screen.queryByText(/pulled down by/)).toBeNull();
+      near.unmount();
+
+      renderResult(makeResult({ ...low, ...balances, params: { ...params, guaranteedDelay: 0 } }));
+      expect(screen.queryByText(early)).toBeNull();
+      expect(screen.getByText("pulled down by the few simulations that run out")).toBeVisible();
+    });
   });
 
   it("explains a sharp drop at retirement", () => {

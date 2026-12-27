@@ -38,6 +38,13 @@ describe("validateGlidePathInput", () => {
     expect(errors.planningAge).toMatch(/must be after retirement/i);
   });
 
+  it("requires at least $10,000 of guaranteed income", () => {
+    expect(validateGlidePathInput(base({ guaranteedIncome: 9_999 })).guaranteedIncome).toBeTruthy();
+    expect(validateGlidePathInput(base({ guaranteedIncome: 10_000 })).guaranteedIncome).toBe(
+      undefined,
+    );
+  });
+
   it("flags an out-of-range field", () => {
     const errors = validateGlidePathInput(base({ guaranteedIncome: -1 }));
     expect(errors.guaranteedIncome).toBeTruthy();

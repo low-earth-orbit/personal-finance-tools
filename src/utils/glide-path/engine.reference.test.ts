@@ -93,7 +93,8 @@ function simulate(input: GlidePathInput, weights: number[], returns: Returns, n:
       balance = planned > affordable ? 0 : balance * (1 + r) - paid * (1 + r / 2);
       const started = input.retirementAge + t >= input.guaranteedStartAge;
       const received = paid + (started ? input.guaranteedIncome : 0);
-      const scored = started ? received : Math.max(received, MIN_GUARANTEED_INCOME);
+      const lowest = Math.min(input.guaranteedIncome, MIN_GUARANTEED_INCOME);
+      const scored = started ? received : Math.max(received, lowest);
       utility += (input.beta ** t * scored ** (1 - input.gamma)) / (1 - input.gamma);
       paidSoFar += received;
     }
@@ -154,10 +155,16 @@ function bestGlide(input: GlidePathInput, returns: Returns) {
 }
 
 describe("recommendGlidePath against a plain simulation of the same draws", () => {
-  // Both retire before guaranteed income starts, and both run out on some paths.
+  // All retire before guaranteed income starts, and all run out on some paths.
   const early = { startAge: 50, retirementAge: 60, guaranteedStartAge: 65, planningAge: 85 };
   const cases: [string, Partial<GlidePathInput>, GlidePathReturnMode, number][] = [
     ["constant dollars, iid", { ...early, withdrawalRate: 5 }, "iid-mc", 0],
+    [
+      "guaranteed income below the app's minimum",
+      { ...early, withdrawalRate: 5, guaranteedIncome: 5_000, startSavings: 0 },
+      "iid-mc",
+      0,
+    ],
     [
       "floor and ceiling with leverage, historical sequences, re-rolled",
       {
