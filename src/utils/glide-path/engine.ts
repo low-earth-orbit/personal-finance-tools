@@ -5,10 +5,14 @@
  * common random numbers, maximizing expected discounted CRRA utility of retirement
  * consumption. Real (today's) dollars; nominal geometric curve means are converted to real
  * arithmetic means before sampling; mid-year cash flow earns a half-year; a depleted
- * portfolio absorbs at zero. Guaranteed income starts at `guaranteedStartAge` (the portfolio
- * funds the whole target before then; inside u(c) bridge consumption is floored at the
- * guaranteed amount). An optional bequest term θ·u(final balance + k) uses the same γ.
- * Supports leverage (equity weight > 1, borrowing at a real cost).
+ * portfolio absorbs at zero.
+ *
+ * Spending: the first year withdraws `withdrawalRate` of the balance the path reaches at
+ * retirement. Later years follow the withdrawal-strategies tool's floor-and-ceiling rule, which
+ * at the default limits (0 and 0) repeats the first year's real amount. Income is the withdrawal
+ * plus guaranteed income from `guaranteedStartAge`; inside u(c), a year before it (a bridge)
+ * counts for no less than `MIN_GUARANTEED_INCOME`, so running out then has a finite cost. An optional bequest term θ·u(final balance + k)
+ * uses the same γ. Supports leverage (equity weight > 1, borrowing at a real cost).
  *
  * Two sampling modes:
  *   "iid-mc" — iid normal returns from the forward-CMA curve (default; the no-recovery
@@ -23,14 +27,16 @@
 
 import { fillNormals } from "../rng";
 import { sampleBlockPaths } from "@/utils/jst/blockBootstrap";
+import { floorCeilingWithdrawal } from "@/utils/withdrawal-strategies/engine";
 import {
+  BEQUEST_OFFSET,
   DEFAULT_ALLOC_CURVE,
   GRID_STEP,
+  MIN_GUARANTEED_INCOME,
   withUnusedFieldsDefaulted,
   type AllocAnchor,
 } from "./presets";
-import { JST_BOND, JST_EQUITY } from "@/utils/jst/jstData";
-import { arithmeticToGeometric, realArithmeticFromNominalGeometric } from "@/utils/returns";
+import { realArithmeticFromNominalGeometric } from "@/utils/returns";
 import type {
   GlidePathInput,
   GlidePathResult,
@@ -41,7 +47,6 @@ import type {
 
 const FLOOR = 1.0; // numerical floor on consumption (real $); a numerical guard, not a
 // spending-floor assumption (bridge years use floorArr instead)
-const OVER_FUNDED_TOL = 0.005; // every constant within 0.5% of target CE and < 0.5% shortfall
 const FLAT_BAND = 0.1; // |Δ equity| within this is "Flat"
 const TENT_WINDOW = 15; // years either side of retirement searched for the tent bottom
 const SEED = 0x9e3779b9;
@@ -50,10 +55,9 @@ const SELECT_SEED = 0xc2b2ae35;
 const MIN_OPT_PATHS = 200;
 export const MAX_OPT_PATHS = 50000;
 const MAX_STATS_PATHS = 8000;
+const BAD_CASE = 0.05; // percentile of average retirement income reported as the bad case
 
 // ── small numeric helpers ─────────────────────────────────────────────────────
-export { arithmeticToGeometric } from "@/utils/returns";
-
 /** Linear interpolation on ascending `xs`, clamped at the endpoints. */
 function interp(x: number, xs: number[], ys: number[]): number {
   const n = xs.length;
@@ -75,8 +79,28 @@ function ceFromUtil(u: number, gamma: number): number {
 }
 
 /**
- * Index of the maximum; among (near-)exact ties, the middle one. An over-funded plan makes
- * every weight score identically, and a first-wins argmax would then report 0% equity.
+ * CRRA utility of consumption `c` at risk aversion `gamma`. A whole-number γ up to 10 multiplies
+ * instead of calling Math.pow, which dominates the run time once spending varies from year to
+ * year.
+ */
+export function crraUtility(gamma: number): (c: number) => number {
+  if (Math.abs(gamma - 1) < 1e-9) return Math.log;
+  const power = gamma - 1;
+  if (Number.isInteger(power) && power >= 1 && power <= 9) {
+    return (c) => {
+      let product = c;
+      for (let i = 1; i < power; i++) product *= c;
+      return -1 / (power * product);
+    };
+  }
+  const inverse = 1 / (1 - gamma);
+  return (c) => Math.pow(c, 1 - gamma) * inverse;
+}
+
+/**
+ * Index of the maximum; among (near-)exact ties, the middle one. When the allocation cannot
+ * matter (no savings at all) every weight scores identically, and a first-wins argmax would then
+ * report 0% equity.
  */
 export function tieMiddleArgmax(values: ArrayLike<number>, rtol = 1e-12): number {
   let best = -Infinity;
@@ -134,12 +158,6 @@ interface SimCtx {
   // iid mode — per-grid precomputed (mean, vol)
   gridMean: Float64Array;
   gridVol: Float64Array;
-  /**
-   * Per-grid geometric annual return of the sampled paths — what the deterministic
-   * median-path projection should compound. iid: arithmetic-to-geometric conversion of the
-   * sampled normal distribution. Block: geometric mean of the realized JST mix.
-   */
-  detMean: Float64Array;
   // block mode — equity weights per grid index + realized return paths
   grid: Float64Array;
   eqPaths: Float32Array; // [nYears * nPaths] row-major
@@ -149,24 +167,21 @@ interface SimCtx {
   accumYears: number;
   retireYears: number;
   disc: Float64Array; // beta^t, length retireYears
-  gapArr: Float64Array; // portfolio-funded gap per retirement year
   guarArr: Float64Array; // guaranteed income per retirement year (0 before it starts)
-  floorArr: Float64Array; // consumption floor inside u(c) per retirement year (bridge years)
-  /**
-   * βᵗ·u(guaranteed + gap) per retirement year when flex = 0, else null. A fully funded
-   * constant-dollar year consumes exactly that amount on every path, so the kernel reads its
-   * utility here instead of calling Math.pow per path-year.
-   */
-  fullTargetU: Float64Array | null;
+  floorArr: Float64Array; // lowest income u(c) counts before guaranteed income starts, then 0
+  /** Guaranteed income, and the retirement year it starts in. */
+  guaranteed: number;
+  guaranteedDelay: number;
+  /** βᵗ·u(income without a withdrawal) per retirement year: the years after a portfolio runs out. */
+  noDrawU: Float64Array;
   bequestWeight: number; // θ; 0 = money left at death is worth nothing
   bequestOffset: number; // k > 0 in u(final balance + k)
-  flex: number;
-  wr: number; // proportional withdrawal rate (fraction)
+  wr: number; // first-year withdrawal rate (fraction)
+  cut: number; // floor: largest fall below the first-year withdrawal (fraction)
+  raise: number; // ceiling: largest rise above it (fraction)
   contrib: number;
   startSavings: number;
-  isLog: boolean; // gamma == 1
-  oneMinusGamma: number;
-  invOneMinusGamma: number;
+  crra: (c: number) => number;
 }
 
 /** Real portfolio return in simulation year `i` on path `p` for grid index `idx`. */
@@ -212,6 +227,8 @@ function accumulate(
 interface Checkpoint {
   year: number;
   bal: Float64Array;
+  /** First-year withdrawal, once `year` is past the first retirement year. */
+  first: Float64Array;
   /** Discounted consumption utility accrued before `year`. */
   u: Float64Array;
 }
@@ -221,121 +238,140 @@ interface PathTotals {
   utility: number;
   /** Σ over paths of discounted consumption utility only. */
   consUtility: number;
-  /** Σ over paths of each path's coefficient of variation of retirement spending. */
-  incomeCv: number;
-  /** Paths with an income shortfall (a year the portfolio can't fund the target draw). */
+  /** Paths with an income shortfall (a year the portfolio can't pay the planned withdrawal). */
   shortfalls: number;
 }
 
+/** Per-path outcomes, filled when a caller asks for them. */
+interface PathOutcomes {
+  /** Average yearly retirement income (guaranteed income plus withdrawals). */
+  income: Float64Array;
+  retirementBalance: Float64Array;
+  finalBalance: Float64Array;
+}
+
 /**
- * The single simulation kernel: run `n` paths of one per-year allocation (grid indices) and
- * sum their outcomes. `fixedStart` = a common retirement balance (the drawdown-only view);
- * `null` = accumulate each path from today.
+ * The single simulation kernel: run `n` paths of one per-year allocation (grid indices) from
+ * today and sum their outcomes.
  *
- * Each retirement year targets (1−flex)·gap + flex·wr·start-of-year balance, capped at what
- * the portfolio can afford; consumption = guaranteed income + withdrawal (floored at the
- * bridge floor before guaranteed income starts), scored by CRRA, plus θ·u(final balance + k).
- * `finals`, when given, receives each path's final balance. At flex=1 the target is a fraction
- * of the live balance and always affordable, so shortfall is ~0 by construction — judge tail
- * risk there by CE income / income CV.
+ * The first retirement year plans to withdraw wr × the balance at retirement; later years follow
+ * `floorCeilingWithdrawal` on the start-of-year balance. Each withdrawal is capped at what the
+ * portfolio can afford; consumption = guaranteed income + withdrawal (floored at the bridge
+ * floor before guaranteed income starts), scored by CRRA, plus θ·u(final balance + k).
  *
  * The optimizer splits a run in two. `until` stops at the start of year `until.year`, writes
  * each path's state there and returns empty totals. `from` resumes from such a checkpoint and
  * gives the same utility totals as a run from year 0 (the per-path arithmetic is the same
- * sequence); its income CV and shortfall count cover the resumed years only.
+ * sequence); its shortfall count and `outcomes` cover the resumed years only.
  */
 function simulatePaths(
   yearIdx: Int32Array,
   ctx: SimCtx,
   Z: Float64Array,
   n: number,
-  fixedStart: number | null,
-  finals: Float64Array | null = null,
+  outcomes: PathOutcomes | null = null,
   from: Checkpoint | null = null,
   until: Checkpoint | null = null,
 ): PathTotals {
-  const { accumYears, retireYears, disc, gapArr, guarArr, floorArr, fullTargetU, flex, wr } = ctx;
-  const { isLog, oneMinusGamma, invOneMinusGamma, bequestWeight, bequestOffset } = ctx;
-  const crra = (c: number) => (isLog ? Math.log(c) : Math.pow(c, oneMinusGamma) * invOneMinusGamma);
+  const { accumYears, retireYears, disc, guarArr, floorArr, noDrawU, wr, cut, raise } = ctx;
+  const { guaranteed, guaranteedDelay } = ctx;
+  const { crra, bequestWeight, bequestOffset } = ctx;
+  const plannedWithdrawal = floorCeilingWithdrawal; // local: called once per path-year
+  // Constant dollars: a path's income is the same in every fully funded year, so its utility is
+  // computed once per path (twice with a bridge) instead of once per path-year.
+  const constantDollar = cut === 0 && raise === 0;
   const firstYear = from ? from.year : 0;
   const endYear = until ? until.year : accumYears + retireYears;
   const accumEnd = endYear < accumYears ? endYear : accumYears;
   const retireFrom = firstYear > accumYears ? firstYear : accumYears;
   let utilitySum = 0;
   let consSum = 0;
-  let cvSum = 0;
   let shortfalls = 0;
   for (let p = 0; p < n; p++) {
-    let bal = from ? from.bal[p] : (fixedStart ?? ctx.startSavings);
     let u = from ? from.u[p] : 0;
-    if (fixedStart === null) bal = accumulate(yearIdx, ctx, Z, n, p, bal, firstYear, accumEnd);
-    let sumC = 0;
-    let sumC2 = 0;
-    let shortfall = false;
+    let bal = from ? from.bal[p] : ctx.startSavings;
+    bal = accumulate(yearIdx, ctx, Z, n, p, bal, firstYear, accumEnd);
+    const first = firstYear > accumYears ? from!.first[p] : wr * bal;
+    let bridgeU = 0;
+    let fullU = 0;
+    if (constantDollar && retireFrom < endYear) {
+      if (retireFrom - accumYears < guaranteedDelay) {
+        bridgeU = crra(Math.max(first, floorArr[0], FLOOR));
+      }
+      fullU = crra(Math.max(guaranteed + first, FLOOR));
+    }
+    if (outcomes) outcomes.retirementBalance[p] = bal;
+    let sumIncome = 0;
+    // A portfolio wiped out before retirement plans to withdraw nothing: a shortfall from year one.
+    let shortfall = first <= 0;
     for (let i = retireFrom; i < endYear; i++) {
       const t = i - accumYears;
       const r = portfolioReturn(ctx, yearIdx[i], i, n, p, Z);
       let grown = bal * (1 + r);
       if (grown < 0) grown = 0;
-      const target = (1 - flex) * gapArr[t] + flex * (wr * bal);
-      const afford = grown / (1 + r / 2);
-      const wdr = target < afford ? target : afford;
-      bal = grown - wdr * (1 + r / 2);
-      let c = guarArr[t] + wdr;
-      if (c < floorArr[t]) c = floorArr[t];
-      if (c < FLOOR) c = FLOOR;
-      u += fullTargetU !== null && wdr === target ? fullTargetU[t] : disc[t] * crra(c);
-      sumC += c;
-      sumC2 += c * c;
-      if (wdr < target) shortfall = true;
+      const planned = constantDollar ? first : plannedWithdrawal(bal, first, wr, cut, raise);
+      const cost = planned * (1 + r / 2); // the withdrawal and the half-year return it forgoes
+      let wdr = planned;
+      if (cost <= grown) {
+        bal = grown - cost;
+      } else {
+        wdr = grown / (1 + r / 2);
+        bal = 0;
+        shortfall = true;
+      }
+      if (constantDollar && wdr === planned) {
+        u += disc[t] * (t < guaranteedDelay ? bridgeU : fullU);
+      } else if (wdr === 0) {
+        u += noDrawU[t];
+      } else {
+        let c = guarArr[t] + wdr;
+        if (c < floorArr[t]) c = floorArr[t];
+        if (c < FLOOR) c = FLOOR;
+        u += disc[t] * crra(c);
+      }
+      sumIncome += guarArr[t] + wdr;
     }
     if (until) {
       until.bal[p] = bal;
+      until.first[p] = first;
       until.u[p] = u;
       continue;
     }
     consSum += u;
     utilitySum += bequestWeight > 0 ? u + bequestWeight * crra(bal + bequestOffset) : u;
-    if (finals) finals[p] = bal;
-    const mean = sumC / retireYears;
-    const variance = sumC2 / retireYears - mean * mean;
-    cvSum += (variance > 0 ? Math.sqrt(variance) : 0) / mean;
+    if (outcomes) {
+      outcomes.income[p] = sumIncome / retireYears;
+      outcomes.finalBalance[p] = bal;
+    }
     if (shortfall) shortfalls++;
   }
-  return { utility: utilitySum, consUtility: consSum, incomeCv: cvSum, shortfalls };
+  return { utility: utilitySum, consUtility: consSum, shortfalls };
 }
 
 /** Mean total utility (consumption + bequest) — the optimizer's objective. */
 function meanUtility(yearIdx: Int32Array, ctx: SimCtx, Z: Float64Array, n: number): number {
-  return simulatePaths(yearIdx, ctx, Z, n, null).utility / n;
+  return simulatePaths(yearIdx, ctx, Z, n).utility / n;
 }
 
 interface PathStats {
   ceIncome: number;
   /** CE including the bequest gain over leaving nothing (= ceIncome when θ = 0). */
   welfareCe: number;
-  /** Mean total utility, the objective the flat comparator is chosen on. */
-  meanUtility: number;
   /** Fraction of paths with an income shortfall. */
   depletion: number;
-  incomeCv: number;
+  medianIncome: number;
+  badCaseIncome: number;
+  medianRetirementBalance: number;
+  medianBequest: number;
 }
 
-function toStats(totals: PathTotals, ctx: SimCtx, n: number, gamma: number): PathStats {
-  let discSum = 0;
-  for (let t = 0; t < ctx.retireYears; t++) discSum += ctx.disc[t];
-  const { bequestWeight: theta, bequestOffset: k } = ctx;
-  const leaveNothing =
-    theta > 0
-      ? theta * (ctx.isLog ? Math.log(k) : Math.pow(k, ctx.oneMinusGamma) * ctx.invOneMinusGamma)
-      : 0;
-  return {
-    ceIncome: ceFromUtil(totals.consUtility / n / discSum, gamma),
-    welfareCe: ceFromUtil((totals.utility / n - leaveNothing) / discSum, gamma),
-    meanUtility: totals.utility / n,
-    depletion: totals.shortfalls / n,
-    incomeCv: totals.incomeCv / n,
-  };
+/** Linearly interpolated percentile (`q` in 0..1) of `values`, which it sorts in place. */
+function percentile(values: Float64Array, q: number): number {
+  values.sort();
+  const at = q * (values.length - 1);
+  const lo = Math.floor(at);
+  const hi = Math.ceil(at);
+  return values[lo] + (at - lo) * (values[hi] - values[lo]);
 }
 
 /** Out-of-sample outcome stats for a fixed per-year path, simulated from today. */
@@ -346,65 +382,24 @@ function computeStats(
   n: number,
   gamma: number,
 ): PathStats {
-  return toStats(simulatePaths(yearIdx, ctx, Z, n, null), ctx, n, gamma);
-}
-
-/** `computeStats` plus the median balance left at the end of the plan. */
-function computeStatsWithBequest(
-  yearIdx: Int32Array,
-  ctx: SimCtx,
-  Z: Float64Array,
-  n: number,
-  gamma: number,
-): PathStats & { medianBequest: number } {
-  const finals = new Float64Array(n);
-  const stats = toStats(simulatePaths(yearIdx, ctx, Z, n, null, finals), ctx, n, gamma);
-  finals.sort();
-  const mid = n >> 1;
-  const medianBequest = n % 2 ? finals[mid] : (finals[mid - 1] + finals[mid]) / 2;
-  return { ...stats, medianBequest };
-}
-
-/** Median-path balance at retirement: compounds each year's geometric return. */
-function deterministicAccumBalance(yearIdx: Int32Array, ctx: SimCtx): number {
-  const { detMean, accumYears, contrib, startSavings } = ctx;
-  let bal = startSavings;
-  for (let i = 0; i < accumYears; i++) {
-    const r = detMean[yearIdx[i]];
-    const grown = bal * (1 + r);
-    bal = (grown < 0 ? 0 : grown) + contrib * (1 + r / 2);
-  }
-  return bal;
-}
-
-/** Geometric mean annual return of a weight's mix over the JST bundle rows. */
-function historyGeometricMix(weight: number, borrowReal: number): number {
-  let logSum = 0;
-  for (let i = 0; i < JST_EQUITY.length; i++) {
-    const mix =
-      weight > 1
-        ? weight * JST_EQUITY[i] - (weight - 1) * borrowReal
-        : weight * JST_EQUITY[i] + (1 - weight) * JST_BOND[i];
-    logSum += Math.log1p(Math.max(mix, -0.999999));
-  }
-  return Math.expm1(logSum / JST_EQUITY.length);
-}
-
-/**
- * Retirement-only stats starting every path from the median (geometric-growth) retirement
- * balance; `computeStats` is the full path from today including accumulation market luck.
- */
-function computeDrawdownStats(
-  yearIdx: Int32Array,
-  ctx: SimCtx,
-  Z: Float64Array,
-  n: number,
-  gamma: number,
-): PathStats & { startBalance: number } {
-  const startBalance = deterministicAccumBalance(yearIdx, ctx);
+  const outcomes: PathOutcomes = {
+    income: new Float64Array(n),
+    retirementBalance: new Float64Array(n),
+    finalBalance: new Float64Array(n),
+  };
+  const totals = simulatePaths(yearIdx, ctx, Z, n, outcomes);
+  let discSum = 0;
+  for (let t = 0; t < ctx.retireYears; t++) discSum += ctx.disc[t];
+  const { bequestWeight: theta, bequestOffset: k } = ctx;
+  const leaveNothing = theta > 0 ? theta * ctx.crra(k) : 0;
   return {
-    ...toStats(simulatePaths(yearIdx, ctx, Z, n, startBalance), ctx, n, gamma),
-    startBalance,
+    ceIncome: ceFromUtil(totals.consUtility / n / discSum, gamma),
+    welfareCe: ceFromUtil((totals.utility / n - leaveNothing) / discSum, gamma),
+    depletion: totals.shortfalls / n,
+    medianIncome: percentile(outcomes.income, 0.5),
+    badCaseIncome: percentile(outcomes.income, BAD_CASE),
+    medianRetirementBalance: percentile(outcomes.retirementBalance, 0.5),
+    medianBequest: percentile(outcomes.finalBalance, 0.5),
   };
 }
 
@@ -435,7 +430,12 @@ function optimize(
   const blockIdx = new Int32Array(nBlocks).fill(bestFlatG);
   for (let i = 0; i < nYears; i++) yearIdx[i] = blockIdx[blockOfYear[i]];
 
-  const checkpoint: Checkpoint = { year: 0, bal: new Float64Array(n), u: new Float64Array(n) };
+  const checkpoint: Checkpoint = {
+    year: 0,
+    bal: new Float64Array(n),
+    first: new Float64Array(n),
+    u: new Float64Array(n),
+  };
   const candidateU = new Float64Array(Math.max(...Array.from(maxGridByBlock)) + 1);
   for (let pass = 0; pass < maxPasses; pass++) {
     const forward = pass % 2 === 0;
@@ -450,12 +450,12 @@ function optimize(
       let from: Checkpoint | null = null;
       if (s > 0) {
         checkpoint.year = s;
-        simulatePaths(yearIdx, ctx, Z, n, null, null, null, checkpoint);
+        simulatePaths(yearIdx, ctx, Z, n, null, null, checkpoint);
         from = checkpoint;
       }
       for (let g = 0; g <= maxGridByBlock[b]; g++) {
         for (let i = s; i < e; i++) yearIdx[i] = g;
-        candidateU[g] = simulatePaths(yearIdx, ctx, Z, n, null, null, from).utility / n;
+        candidateU[g] = simulatePaths(yearIdx, ctx, Z, n, null, from).utility / n;
       }
       const currentU = candidateU[currentG];
       const tol = 1e-12 * Math.abs(currentU); // relative: CRRA utilities can be ~1e-14
@@ -493,9 +493,8 @@ function classify(d: number): SlopeDir {
  * each phase (first-to-last change) and the tent year (index from the start of the plan).
  *
  * The final retirement step is left out of the retirement slope and the tent when at least two
- * steps remain. At flex=1 its allocation does not affect the objective (ties keep the incoming
- * value); at flex<1 it is a fixed-horizon optimum that mostly changes what is left behind, not
- * what is spent. The tent is the lowest weight within TENT_WINDOW years either side of
+ * steps remain. It is a fixed-horizon optimum that mostly changes what is left behind, not what
+ * is spent. The tent is the lowest weight within TENT_WINDOW years either side of
  * retirement; ties go to the retirement side, then to the year nearest retirement.
  */
 export function describeShape(
@@ -576,22 +575,20 @@ export function recommendGlidePath(
   const G = grid.length;
   const { gridMean, gridVol } = buildGridStats(grid, curve, input.inflation, input.borrowCost);
 
-  // Guaranteed income starts `guaranteedDelay` years into retirement; the target is gross, so
-  // the portfolio funds the whole target before then and the gap after. Bridge consumption
-  // inside u(c) is floored at the guaranteed amount (shortfall is still counted).
+  // Guaranteed income starts `guaranteedDelay` years into retirement; income before then is the
+  // withdrawal alone. Inside u(c), those bridge years count for at least the lowest guaranteed
+  // income the app accepts: at $0 a few paths that run out early would decide the whole score.
   const guaranteed = input.guaranteedIncome;
   const guaranteedDelay = Math.max(
     0,
     Math.round((input.guaranteedStartAge ?? input.retirementAge) - input.retirementAge),
   );
   const guarArr = new Float64Array(retireYears);
-  const gapArr = new Float64Array(retireYears);
   const floorArr = new Float64Array(retireYears);
   for (let t = 0; t < retireYears; t++) {
     const started = t >= guaranteedDelay;
     guarArr[t] = started ? guaranteed : 0;
-    floorArr[t] = started ? 0 : guaranteed;
-    gapArr[t] = Math.max(input.targetIncome - guarArr[t], 0);
+    floorArr[t] = started ? 0 : Math.min(guaranteed, MIN_GUARANTEED_INCOME);
   }
   const bequestWeight = Math.max(0, input.bequestWeight ?? 0);
   const disc = new Float64Array(retireYears);
@@ -662,29 +659,8 @@ export function recommendGlidePath(
     selBdPaths = new Float32Array(0);
   }
 
-  // The deterministic projection compounds the geometric (median-path) growth of whatever
-  // the engine actually samples: arithmetic-to-geometric iid returns, or realized geometric
-  // means of the JST annual mix under block mode.
-  const detMean = new Float64Array(G);
-  for (let g = 0; g < G; g++) {
-    detMean[g] = arithmeticToGeometric(gridMean[g], gridVol[g]);
-  }
-  if (isBlock) {
-    for (let g = 0; g < G; g++) {
-      detMean[g] = historyGeometricMix(grid[g], borrowReal);
-    }
-  }
-
-  const isLog = Math.abs(gamma - 1) < 1e-9;
-  let fullTargetU: Float64Array | null = null;
-  if (input.flexibility === 0) {
-    fullTargetU = new Float64Array(retireYears);
-    for (let t = 0; t < retireYears; t++) {
-      const c = Math.max(guarArr[t] + gapArr[t], floorArr[t], FLOOR);
-      // Same expression as the kernel's crra(), so the stored value is bit-identical to it.
-      fullTargetU[t] = disc[t] * (isLog ? Math.log(c) : Math.pow(c, 1 - gamma) * (1 / (1 - gamma)));
-    }
-  }
+  const crra = crraUtility(gamma);
+  const noDrawU = disc.map((d, t) => d * crra(Math.max(guarArr[t], floorArr[t], FLOOR)));
 
   // Build the optimization context (opt paths), stats context (stats paths), and the
   // flat-selection context. The three share everything except the sampled paths.
@@ -692,26 +668,24 @@ export function recommendGlidePath(
     mode: isBlock ? ("block" as const) : ("iid" as const),
     gridMean,
     gridVol,
-    detMean,
     grid,
     borrowReal,
     accumYears,
     retireYears,
     disc,
-    gapArr,
     guarArr,
     floorArr,
-    fullTargetU,
+    guaranteed,
+    guaranteedDelay,
+    noDrawU,
     bequestWeight,
-    // k ≈ one year of target spending keeps u finite when nothing is left.
-    bequestOffset: Math.max(1, input.targetIncome),
-    flex: input.flexibility,
+    bequestOffset: BEQUEST_OFFSET,
     wr: input.withdrawalRate / 100,
+    cut: input.floorPct / 100,
+    raise: input.ceilingPct / 100,
     contrib: input.annualContribution,
     startSavings: input.startSavings,
-    isLog,
-    oneMinusGamma: 1 - gamma,
-    invOneMinusGamma: 1 / (1 - gamma),
+    crra,
   };
   const ctx: SimCtx = {
     ...ctxBase,
@@ -744,8 +718,7 @@ export function recommendGlidePath(
   const weights: number[] = [];
   for (let i = 0; i < nYears; i++) weights.push(grid[yearIdx[i]]);
 
-  const st = computeStatsWithBequest(yearIdx, ctxStats, Zf, nStats, gamma);
-  const drawdownSt = computeDrawdownStats(yearIdx, ctxStats, Zf, nStats, gamma);
+  const st = computeStats(yearIdx, ctxStats, Zf, nStats, gamma);
 
   // ── best single constant (flat) equity weight ────────────────────────────────
   // The glide path's edge over the best *constant* allocation is typically tiny, so we
@@ -756,35 +729,16 @@ export function recommendGlidePath(
   // over candidates on the scoring draw would hand the flat comparator a selection
   // advantage over the fixed glide). The winner is then scored on the same stats sample
   // as the glide. The raw optimized glide is still returned and charted; the UI can
-  // recommend this flatter comparator when it is materially better. Exact ties (an
-  // over-funded plan) take the middle tied weight rather than 0%.
+  // recommend this flatter comparator when it is materially better.
   const flatIdx = new Int32Array(nYears);
   const flatU = new Float64Array(retirementMaxGrid + 1);
-  let overFunded = bequestWeight === 0;
   for (let g = 0; g <= retirementMaxGrid; g++) {
     flatIdx.fill(g);
-    const candidate = computeStats(flatIdx, ctxSelect, Zs, nStats, gamma);
-    flatU[g] = candidate.meanUtility;
-    if (
-      Math.abs(candidate.ceIncome / input.targetIncome - 1) > OVER_FUNDED_TOL ||
-      candidate.depletion >= OVER_FUNDED_TOL
-    ) {
-      overFunded = false;
-    }
+    flatU[g] = meanUtility(flatIdx, ctxSelect, Zs, nStats);
   }
   const bestFlatG = tieMiddleArgmax(flatU);
   flatIdx.fill(bestFlatG);
-  const flatStats = computeStatsWithBequest(flatIdx, ctxStats, Zf, nStats, gamma);
-  const flatDrawdownStats = computeDrawdownStats(flatIdx, ctxStats, Zf, nStats, gamma);
-  // Year-1 portfolio draw and its share of the expected retirement balance, per allocation.
-  const funding = (startBalance: number) => {
-    const draw =
-      (1 - input.flexibility) * gapArr[0] +
-      input.flexibility * (input.withdrawalRate / 100) * startBalance;
-    return { draw, ratio: startBalance > 0 ? draw / startBalance : null };
-  };
-  const { draw: initialTargetDraw, ratio: fundingRatio } = funding(drawdownSt.startBalance);
-  const flatFunding = funding(flatDrawdownStats.startBalance);
+  const flatStats = computeStats(flatIdx, ctxStats, Zf, nStats, gamma);
 
   // ── schedule + shape descriptors ─────────────────────────────────────────────
   const schedule: ScheduleBlock[] = [];
@@ -817,23 +771,22 @@ export function recommendGlidePath(
     flatWelfareCe: Number.isFinite(flatStats.welfareCe) ? Math.round(flatStats.welfareCe) : null,
     medianBequest: Math.round(st.medianBequest),
     flatMedianBequest: Math.round(flatStats.medianBequest),
-    overFunded,
+    medianIncome: Math.round(st.medianIncome),
+    badCaseIncome: Math.round(st.badCaseIncome),
+    flatMedianIncome: Math.round(flatStats.medianIncome),
+    flatBadCaseIncome: Math.round(flatStats.badCaseIncome),
     depletion: Math.round(st.depletion * 1e4) / 1e4,
-    drawdownDepletion: Math.round(drawdownSt.depletion * 1e4) / 1e4,
-    expectedRetirementBalance: Math.round(drawdownSt.startBalance),
-    initialTargetDraw: Math.round(initialTargetDraw),
-    fundingRatio: fundingRatio === null ? null : Math.round(fundingRatio * 1e4) / 1e4,
-    flatExpectedRetirementBalance: Math.round(flatDrawdownStats.startBalance),
-    flatInitialTargetDraw: Math.round(flatFunding.draw),
-    flatFundingRatio: flatFunding.ratio === null ? null : Math.round(flatFunding.ratio * 1e4) / 1e4,
     flatDepletion: Math.round(flatStats.depletion * 1e4) / 1e4,
-    flatDrawdownDepletion: Math.round(flatDrawdownStats.depletion * 1e4) / 1e4,
-    incomeCv: Math.round(st.incomeCv * 1e4) / 1e4,
+    medianRetirementBalance: Math.round(st.medianRetirementBalance),
+    flatMedianRetirementBalance: Math.round(flatStats.medianRetirementBalance),
     params: {
       accumYears,
       retireYears,
       guaranteed,
       guaranteedDelay,
+      withdrawalRate: input.withdrawalRate,
+      floorPct: input.floorPct,
+      ceilingPct: input.ceilingPct,
       bequestWeight,
       maxLeverage,
       retirementMaxLeverage,

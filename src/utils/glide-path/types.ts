@@ -56,33 +56,23 @@ export interface GlidePathResult {
   /** Median balance left at the end of the plan for the best constant allocation. */
   flatMedianBequest: number;
   /**
-   * No bequest weight and every constant allocation already delivers the target (CE within
-   * 0.5%, < 0.5% shortfall): the allocation does not change income. The reported weights are
-   * then the middle of a tie, not an optimum.
+   * Median over paths of the average yearly retirement income (guaranteed income plus
+   * withdrawals, real $).
    */
-  overFunded: boolean;
-  /** Full-path fraction depleted before the planning age, including pre-retirement market luck. */
+  medianIncome: number;
+  /** 5th percentile of the same average: 1 path in 20 averages less. */
+  badCaseIncome: number;
+  /** `medianIncome` and `badCaseIncome` for the best constant allocation. */
+  flatMedianIncome: number;
+  flatBadCaseIncome: number;
+  /** Share of paths with a year in which the portfolio cannot pay the planned withdrawal. */
   depletion: number;
-  /** Drawdown-only depletion from the deterministic expected balance at retirement. */
-  drawdownDepletion: number;
-  /** Deterministic expected balance at retirement under the optimized glide path. */
-  expectedRetirementBalance: number;
-  /** First-year portfolio draw implied by the spending rule. */
-  initialTargetDraw: number;
-  /** Initial portfolio draw as a fraction of the expected retirement balance, or null if nonpositive. */
-  fundingRatio: number | null;
-  /** Deterministic expected balance at retirement under the best constant allocation. */
-  flatExpectedRetirementBalance: number;
-  /** First-year portfolio draw for the best constant allocation. */
-  flatInitialTargetDraw: number;
-  /** `flatInitialTargetDraw` as a fraction of `flatExpectedRetirementBalance`, or null. */
-  flatFundingRatio: number | null;
-  /** Full-path depletion for the best constant allocation. */
+  /** The same share for the best constant allocation. */
   flatDepletion: number;
-  /** Drawdown-only depletion for the best constant allocation. */
-  flatDrawdownDepletion: number;
-  /** Mean coefficient-of-variation of retirement income (spending steadiness). */
-  incomeCv: number;
+  /** Median balance at retirement (real $), which the first-year withdrawal is a share of. */
+  medianRetirementBalance: number;
+  /** Median balance at retirement for the best constant allocation. */
+  flatMedianRetirementBalance: number;
   /** Echo of the resolved inputs / derived values used by the run. */
   params: ResolvedParams;
 }
@@ -94,6 +84,10 @@ export interface ResolvedParams {
   guaranteed: number;
   /** Years between retirement and the first guaranteed-income payment. */
   guaranteedDelay: number;
+  /** First-year withdrawal, % of the balance at retirement, and the limits on later years. */
+  withdrawalRate: number;
+  floorPct: number;
+  ceilingPct: number;
   bequestWeight: number;
   maxLeverage: number;
   retirementMaxLeverage: number;

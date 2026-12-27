@@ -10,15 +10,15 @@ maximize lifetime welfare —
   * BEFORE retirement (accumulation):  rising, flat, or falling equity with age?
   * AFTER retirement  (decumulation):  rising, flat, or falling equity with age?
 and how does the answer change with
-  * the SPENDING RULE — a constant real dollar withdrawal vs a flexible one that lets
-    income vary with the market (we sweep several flexibility levels), and
+  * the SPENDING RULE — a withdrawal rate applied to the balance at retirement, then either
+    constant real dollars or a floor-and-ceiling rule that lets income vary with the market, and
   * the HORIZON — how long retirement (and accumulation) lasts?
 
 Earlier versions searched a 3-knot LINEAR glide (equity @start / @retirement / @end,
 straight lines between). That cannot represent "flat ~100% through accumulation, then a
 sharp dip concentrated at retirement" — the shape ACO's Figure 3 finds for constant-$
 spending — because a single line from age 35 to 65 forces any pre-retirement decline to
-begin at age 35. So this version optimizes the equity weight at EVERY age independently
+begin at the first age. So this version optimizes the equity weight at EVERY age independently
 (coordinate ascent with common random numbers), giving the true age-based glidepath shape
 and letting "flat-then-dip" emerge if it is in fact optimal.
 
@@ -46,12 +46,12 @@ MODEL (real, today's dollars)
   * Accumulation: START_SAVINGS, fixed real contributions for `accum_years`. Accumulation
     consumption is allocation-invariant, so it drops out of the objective — the accumulation
     glide matters only through the wealth distribution it hands to retirement.
-  * Retirement (`retire_years`, a fixed planning horizon): a guaranteed real income floor
-    plus a portfolio withdrawal. Spending rule blends a constant target and a
-    proportional-to-portfolio target by FLEX in [0,1]:
-        target_t = (1-FLEX)*GAP + FLEX*(WITHDRAWAL_RATE*balance_t)
-    FLEX=0  -> constant real dollar (income fixed until the portfolio is exhausted),
-    FLEX=1  -> fully flexible (income rises and falls with the market).
+  * Retirement (`retire_years`, a fixed planning horizon): guaranteed real income plus a
+    portfolio withdrawal. Year 1 withdraws WITHDRAWAL_RATE × the balance at retirement; year t
+    plans WITHDRAWAL_RATE × the current balance, kept between (1-floor) and (1+ceiling) times the
+    first year's amount (retirement/withdrawal_strategies.py):
+    floor=ceiling=0 -> constant real dollars until the portfolio is exhausted (the "4% rule"),
+    floor 0.9, ceiling 2 -> close to a fixed share of the current balance.
   * Objective: expected discounted CRRA utility of retirement consumption (no bequest
     motive). We optimize equity weight per age by coordinate ascent
     over a shared set of shocks (common random numbers), so every weight is compared on the
@@ -87,29 +87,27 @@ INFLATION = 2.1  # %, to deflate nominal CMAs to real
 # (equity_weight, nominal_geometric_return_%, volatility_%) — mirrors presets.ts ALLOCATIONS.
 ALLOC_ANCHORS = CMA_CURVE
 
-# Household (the /glide-path and /retirement DEFAULTS), real dollars.
-START_AGE = 35
-START_SAVINGS = 100_000.0
-INCOME = 100_000.0
-CONTRIB = 0.15 * INCOME           # saved per accumulation year
-TARGET_GROSS = 0.60 * INCOME      # desired real retirement income
-GUARANTEED = 0.20 * INCOME        # CPP/OAS/DB floor, paid every retirement year
-GAP = TARGET_GROSS - GUARANTEED   # what the portfolio is asked to fund each year
-WITHDRAWAL_RATE = 0.04            # proportional-spending rate used by the flexible rule
+# Household (the /glide-path DEFAULTS), real dollars.
+START_AGE = 25
+START_SAVINGS = 0.0
+CONTRIB = 10_000.0                # saved per accumulation year
+GUARANTEED = 20_000.0             # CPP/OAS/DB, paid every retirement year
+WITHDRAWAL_RATE = 0.04            # share of the balance at retirement withdrawn in year 1
 
 # Preferences
 GAMMA = 4.0                       # CRRA relative risk aversion (base case)
-BETA = 0.985                      # annual subjective discount factor
+BETA = 0.98                       # annual subjective discount factor
 
-# Spending regimes (income-variation levels): FLEX in [0,1].
+# Spending regimes: (label, (maximum cut, maximum raise)) around the first year's withdrawal.
+CONSTANT, CURRENT_BALANCE = (0.0, 0.0), (0.90, 2.0)
 SPENDING_REGIMES = [
-    ("constant $", 0.0),
-    ("semi-flex 50%", 0.5),
-    ("flexible 100%", 1.0),
+    ("constant $", CONSTANT),
+    ("cut 15/raise 20", (0.15, 0.20)),
+    ("cut 90/raise 200", CURRENT_BALANCE),
 ]
 RETIRE_HORIZONS = [30, 40, 50]    # years of retirement (fixed planning horizon)
 ACCUM_HORIZONS = [20, 30, 40]     # years of accumulation (for the pre-retirement sweep)
-BASE_ACCUM = 30                   # accumulation length used in the retirement-horizon sweep
+BASE_ACCUM = 40                   # accumulation length used in the retirement-horizon sweep
 BASE_RETIRE = 30                  # retirement length used in the accumulation-length sweep
 
 # Monte Carlo / optimizer
@@ -137,26 +135,26 @@ def predraw(n_years, n_sims, seed):
     return MARKET.sample(n_years, n_sims, seed)
 
 
-def lifecycle(accum_years, retire_years, flex, gamma=GAMMA, beta=BETA):
+def lifecycle(accum_years, retire_years, limits, gamma=GAMMA, beta=BETA):
     """The research household (CONFIG block) as an engine Lifecycle."""
     return Lifecycle.build(
         accum_years=accum_years, retire_years=retire_years, current_savings=START_SAVINGS,
-        annual_contribution=CONTRIB, target_income=TARGET_GROSS, guaranteed_income=GUARANTEED,
-        flexibility=flex, withdrawal_rate=WITHDRAWAL_RATE, gamma=gamma, beta=beta,
+        annual_contribution=CONTRIB, guaranteed_income=GUARANTEED,
+        withdrawal_rate=WITHDRAWAL_RATE, floor=limits[0], ceiling=limits[1], gamma=gamma, beta=beta,
     )
 
 
-def full_stats(weights, Z, accum_years, retire_years, flex, gamma=GAMMA, beta=BETA):
+def full_stats(weights, Z, accum_years, retire_years, limits, gamma=GAMMA, beta=BETA):
     """CE consumption, income CV, and income-shortfall rate for one per-age glide."""
     out = path_outcomes(np.asarray(weights, dtype=float), Z, MARKET,
-                        lifecycle(accum_years, retire_years, flex, gamma, beta))
+                        lifecycle(accum_years, retire_years, limits, gamma, beta))
     return {"ce": out["ce_income"], "cv": out["income_cv"], "depletion": out["depletion"]}
 
 
-def optimize_glide(accum_years, retire_years, flex, gamma=GAMMA, n=OPT_N, seed=SEED,
+def optimize_glide(accum_years, retire_years, limits, gamma=GAMMA, n=OPT_N, seed=SEED,
                    passes=OPT_PASSES):
     """EU-maximizing equity weight at EACH age (the recommender's optimizer with 1-year steps)."""
-    life = lifecycle(accum_years, retire_years, flex, gamma)
+    life = lifecycle(accum_years, retire_years, limits, gamma)
     grid = np.round(np.arange(0.0, 1.0001, GRID_STEP), 4)
     layout = BlockLayout.build(accum_years, retire_years, 1)
     return optimize_blocks(predraw(life.n_years, n, seed), MARKET, life, layout, grid,
@@ -169,8 +167,7 @@ def summarize(w, accum_years, retire_years):
     The tent and slopes come from the recommender's ``describe_shape`` (1-year steps here), so
     the tables use the product's definitions: ``tent`` is the lowest equity within TENT_WINDOW
     years either side of retirement, and the final retirement year is left out of the tent and
-    the retirement slope (at flex=1 it is objective-neutral and ties keep the incoming value; at
-    flex<1 it is a no-bequest-horizon optimum)."""
+    the retirement slope (without a bequest motive it is a weak-gradient horizon optimum)."""
     acc, ret = w[:accum_years], w[accum_years:]
     shape = describe_shape(w, accum_years, BlockLayout.build(accum_years, retire_years, 1),
                            FLAT_BAND)
@@ -189,9 +186,9 @@ def summarize(w, accum_years, retire_years):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-def _eval_path(w, accum_years, retire_years, flex, gamma):
+def _eval_path(w, accum_years, retire_years, limits, gamma):
     Zf = predraw(accum_years + retire_years, N_FINAL, SEED + 7)
-    return full_stats(w, Zf, accum_years, retire_years, flex, gamma)
+    return full_stats(w, Zf, accum_years, retire_years, limits, gamma)
 
 
 def run_retire_sweep():
@@ -199,23 +196,23 @@ def run_retire_sweep():
     print("\n" + "=" * 104)
     print(f"PER-AGE OPTIMAL GLIDE — retirement-horizon sweep  (γ={GAMMA:.0f}, accum={BASE_ACCUM}y, iid, our CMAs)")
     print("=" * 104)
-    print(f"{'spending':<14} {'retH':>4} | {'start':>5} {'acc.avg':>7} {'pre-ret':>7} "
+    print(f"{'spending':<16} {'retH':>4} | {'start':>5} {'acc.avg':>7} {'pre-ret':>7} "
           f"{'@ret':>4} {'tent(age)':>11} {'end':>4} | {'BEFORE':>7} {'AFTER':>7} | {'CE':>8} {'depl':>5}")
     results = {}
-    for label, flex in SPENDING_REGIMES:
+    for label, limits in SPENDING_REGIMES:
         print("-" * 104)
         for h in RETIRE_HORIZONS:
-            w = optimize_glide(BASE_ACCUM, h, flex)
+            w = optimize_glide(BASE_ACCUM, h, limits)
             s = summarize(w, BASE_ACCUM, h)
-            st = _eval_path(w, BASE_ACCUM, h, flex, GAMMA)
+            st = _eval_path(w, BASE_ACCUM, h, limits, GAMMA)
             results[(label, h)] = {"summary": s, "stats": st, "accum": BASE_ACCUM, "retire": h}
-            print(f"{label:<14} {h:>3}y | {s['start']*100:>4.0f}% {s['accum_avg']*100:>6.0f}% "
+            print(f"{label:<16} {h:>3}y | {s['start']*100:>4.0f}% {s['accum_avg']*100:>6.0f}% "
                   f"{s['pre_ret']*100:>6.0f}% {s['at_ret']*100:>3.0f}% "
                   f"{s['tent']*100:>4.0f}%(@{s['tent_age']:>2}) {s['end']*100:>3.0f}% | "
                   f"{s['accum_dir']:>7} {s['retire_dir']:>7} | ${st['ce']:>6,.0f} {st['depletion']*100:>4.1f}%")
     print("-" * 104)
     print(f"Equity %. 'tent' = lowest equity within {TENT_WINDOW}y either side of retirement (the tent bottom);")
-    print("'end' = terminal-year equity; flex=1 makes it objective-neutral, while flex<1 has a genuine no-bequest terminal optimum.")
+    print("'end' = terminal-year equity, a weak-gradient optimum because money left at the end counts for nothing.")
     print("BEFORE/AFTER = accumulation slope / whole-retirement slope (final year omitted when >=3y; see docstring).")
     return results
 
@@ -225,17 +222,17 @@ def run_accum_sweep():
     print("\n" + "=" * 104)
     print(f"PER-AGE OPTIMAL GLIDE — accumulation-horizon sweep  (γ={GAMMA:.0f}, retire={BASE_RETIRE}y)")
     print("=" * 104)
-    print(f"{'spending':<14} {'accH':>4} | {'start':>5} {'acc.avg':>7} {'pre-ret':>7} "
+    print(f"{'spending':<16} {'accH':>4} | {'start':>5} {'acc.avg':>7} {'pre-ret':>7} "
           f"{'@ret':>4} {'tent(age)':>11} {'end':>4} | {'BEFORE':>7} {'AFTER':>7} | {'CE':>8} {'depl':>5}")
     out = {}
-    for label, flex in SPENDING_REGIMES:
+    for label, limits in SPENDING_REGIMES:
         print("-" * 104)
         for a in ACCUM_HORIZONS:
-            w = optimize_glide(a, BASE_RETIRE, flex)
+            w = optimize_glide(a, BASE_RETIRE, limits)
             s = summarize(w, a, BASE_RETIRE)
-            st = _eval_path(w, a, BASE_RETIRE, flex, GAMMA)
+            st = _eval_path(w, a, BASE_RETIRE, limits, GAMMA)
             out[(label, a)] = {"summary": s, "stats": st, "accum": a, "retire": BASE_RETIRE}
-            print(f"{label:<14} {a:>3}y | {s['start']*100:>4.0f}% {s['accum_avg']*100:>6.0f}% "
+            print(f"{label:<16} {a:>3}y | {s['start']*100:>4.0f}% {s['accum_avg']*100:>6.0f}% "
                   f"{s['pre_ret']*100:>6.0f}% {s['at_ret']*100:>3.0f}% "
                   f"{s['tent']*100:>4.0f}%(@{s['tent_age']:>2}) {s['end']*100:>3.0f}% | "
                   f"{s['accum_dir']:>7} {s['retire_dir']:>7} | ${st['ce']:>6,.0f} {st['depletion']*100:>4.1f}%")
@@ -244,19 +241,19 @@ def run_accum_sweep():
 
 
 def run_gamma_sensitivity():
-    """Per-age optimal glide vs risk aversion (constant $ and flexible 100%, base horizons)."""
+    """Per-age optimal glide vs risk aversion (constant $ and near-proportional spending, base horizons)."""
     print("\n" + "=" * 104)
     print(f"RISK-AVERSION SENSITIVITY  (accum={BASE_ACCUM}y, ret={BASE_RETIRE}y)")
     print("=" * 104)
-    print(f"{'spending':<14} {'γ':>4} | {'start':>5} {'acc.avg':>7} {'pre-ret':>7} {'@ret':>4} "
+    print(f"{'spending':<16} {'γ':>4} | {'start':>5} {'acc.avg':>7} {'pre-ret':>7} {'@ret':>4} "
           f"{'tent(age)':>11} {'end':>4} | {'BEFORE':>7} {'AFTER':>7}")
     out = {}
-    for label, flex in (("constant $", 0.0), ("flexible 100%", 1.0)):
+    for label, limits in (("constant $", CONSTANT), ("cut 90/raise 200", CURRENT_BALANCE)):
         for g in (2.0, 4.0, 8.0):
-            w = optimize_glide(BASE_ACCUM, BASE_RETIRE, flex, gamma=g)
+            w = optimize_glide(BASE_ACCUM, BASE_RETIRE, limits, gamma=g)
             s = summarize(w, BASE_ACCUM, BASE_RETIRE)
             out[(label, g)] = s
-            print(f"{label:<14} {g:>4.0f} | {s['start']*100:>4.0f}% {s['accum_avg']*100:>6.0f}% "
+            print(f"{label:<16} {g:>4.0f} | {s['start']*100:>4.0f}% {s['accum_avg']*100:>6.0f}% "
                   f"{s['pre_ret']*100:>6.0f}% {s['at_ret']*100:>3.0f}% "
                   f"{s['tent']*100:>4.0f}%(@{s['tent_age']:>2}) {s['end']*100:>3.0f}% | "
                   f"{s['accum_dir']:>7} {s['retire_dir']:>7}")
@@ -280,28 +277,28 @@ def run_shape_value(retire_sweep):
     print("\n" + "=" * 104)
     print("SHAPE VALUE (out-of-sample CE, independent draw) — is the glide worth more than flat?")
     print("=" * 104)
-    print(f"{'spending':<14} {'retH':>4} | {'optimum':>9} {'opt ret/100 acc':>16} "
+    print(f"{'spending':<16} {'retH':>4} | {'optimum':>9} {'opt ret/100 acc':>16} "
           f"{'flat 100%':>10} {'best flat (w*)':>16}")
     grid = np.round(np.arange(0.0, 1.0001, GRID_STEP), 4)
-    for label, flex in SPENDING_REGIMES:
+    for label, limits in SPENDING_REGIMES:
         print("-" * 104)
         for h in RETIRE_HORIZONS:
             w_opt = retire_sweep[(label, h)]["summary"]["w"]
             n_years = BASE_ACCUM + h
             Zf = predraw(n_years, N_FINAL, SEED + 9999)
-            ce_opt = full_stats(w_opt, Zf, BASE_ACCUM, h, flex, GAMMA)["ce"]
+            ce_opt = full_stats(w_opt, Zf, BASE_ACCUM, h, limits, GAMMA)["ce"]
             w_acc100 = w_opt.copy(); w_acc100[:BASE_ACCUM] = 1.0
-            ce_acc100 = full_stats(w_acc100, Zf, BASE_ACCUM, h, flex, GAMMA)["ce"]
-            ce_flat100 = full_stats(np.ones(n_years), Zf, BASE_ACCUM, h, flex, GAMMA)["ce"]
+            ce_acc100 = full_stats(w_acc100, Zf, BASE_ACCUM, h, limits, GAMMA)["ce"]
+            ce_flat100 = full_stats(np.ones(n_years), Zf, BASE_ACCUM, h, limits, GAMMA)["ce"]
             Zs = predraw(n_years, N_FINAL, SEED + 4242)
             flat_selection = [
-                full_stats(np.full(n_years, w), Zs, BASE_ACCUM, h, flex, GAMMA)
+                full_stats(np.full(n_years, w), Zs, BASE_ACCUM, h, limits, GAMMA)
                 for w in grid
             ]
             best_flat_i = int(np.argmax([s["ce"] for s in flat_selection]))
             bw = grid[best_flat_i]
-            ce_flat = full_stats(np.full(n_years, bw), Zf, BASE_ACCUM, h, flex, GAMMA)["ce"]
-            print(f"{label:<14} {h:>3}y | ${ce_opt:>7,.0f} ${ce_acc100:>14,.0f} "
+            ce_flat = full_stats(np.full(n_years, bw), Zf, BASE_ACCUM, h, limits, GAMMA)["ce"]
+            print(f"{label:<16} {h:>3}y | ${ce_opt:>7,.0f} ${ce_acc100:>14,.0f} "
                   f"${ce_flat100:>8,.0f} ${ce_flat:>9,.0f} (w={bw*100:>3.0f})")
     print("-" * 104)
     print("All certainty-equivalent annual retirement consumption ($), scored on a fresh draw.")
@@ -351,7 +348,7 @@ def run_swr_anchor():
 # ══════════════════════════════════════════════════════════════════════════════
 def plots(retire_sweep, accum_sweep, swr):
     os.makedirs(OUT_DIR, exist_ok=True)
-    colors = {"constant $": "#ef4444", "semi-flex 50%": "#3b82f6", "flexible 100%": "#0d9488"}
+    colors = {"constant $": "#ef4444", "cut 15/raise 20": "#3b82f6", "cut 90/raise 200": "#0d9488"}
 
     # 1. Headline: the per-age optimal equity glide for each spending regime (base horizons).
     fig, ax = plt.subplots(figsize=(9, 5.2))

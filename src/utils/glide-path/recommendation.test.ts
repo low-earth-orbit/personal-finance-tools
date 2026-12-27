@@ -9,8 +9,8 @@ const result = (overrides: Partial<GlidePathResult>): GlidePathResult =>
     flatCeIncome: 57500,
     depletion: 0.03,
     flatDepletion: 0.035,
-    drawdownDepletion: 0.002,
-    flatDrawdownDepletion: 0.004,
+    medianIncome: 61000,
+    flatMedianIncome: 60000,
     ...overrides,
   }) as GlidePathResult;
 
@@ -19,12 +19,7 @@ describe("pickRecommendation", () => {
     expect(pickRecommendation(DEFAULTS, result({})).preferConstant).toBe(true);
   });
 
-  it("ignores drawdown-only shortfall gaps", () => {
-    const r = pickRecommendation(DEFAULTS, result({ flatDrawdownDepletion: 0.02 }));
-    expect(r.preferConstant).toBe(true);
-  });
-
-  it("keeps the glide when it cuts full-path shortfall by more than a point", () => {
+  it("keeps the glide when it cuts shortfall by more than a point", () => {
     expect(pickRecommendation(DEFAULTS, result({ flatDepletion: 0.041 })).preferConstant).toBe(
       false,
     );
@@ -55,7 +50,7 @@ describe("pickRecommendation", () => {
     expect(pickRecommendation(DEFAULTS, welfareGap).preferConstant).toBe(true);
   });
 
-  it("prefers the constant for an over-funded tie", () => {
+  it("prefers the constant for a tie", () => {
     const tie = result({ ceIncome: 60000, flatCeIncome: 60000, depletion: 0, flatDepletion: 0 });
     expect(pickRecommendation(DEFAULTS, tie).preferConstant).toBe(true);
   });
@@ -67,17 +62,18 @@ describe("pickRecommendation", () => {
   });
 
   it("compares a low CE normally when guaranteed income sets a real floor", () => {
-    // Target far above the guaranteed income: CE near the floor is a real figure, not the
+    // Withdrawals far above the guaranteed income: CE near the floor is a real figure, not the
     // numerical-floor artifact.
-    const input = { ...DEFAULTS, targetIncome: 300000, guaranteedIncome: 10000 };
-    const r = pickRecommendation(input, result({ ceIncome: 12000, flatCeIncome: 11900 }));
+    const input = { ...DEFAULTS, guaranteedIncome: 10000 };
+    const rich = { medianIncome: 300000, flatMedianIncome: 300000 };
+    const r = pickRecommendation(input, result({ ...rich, ceIncome: 12000, flatCeIncome: 11900 }));
     expect(r).toMatchObject({ inconclusive: false, glideBad: false, flatBad: false });
     expect(r.preferConstant).toBe(true);
   });
 });
 
 describe("ceIsDegenerate", () => {
-  it("flags CE below max($1,000, 5% of target) without guaranteed income", () => {
+  it("flags CE below max($1,000, 5% of median income) without guaranteed income", () => {
     expect(ceIsDegenerate(2999, 60000, 0)).toBe(true);
     expect(ceIsDegenerate(3001, 60000, 0)).toBe(false);
     expect(ceIsDegenerate(999, 10000, 0)).toBe(true);

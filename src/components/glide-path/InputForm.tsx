@@ -1,6 +1,6 @@
 "use client";
 
-import { Accordion, Box, Button, Popover, SegmentedControl, Slider, Stack } from "@mantine/core";
+import { Accordion, Button, Popover, SegmentedControl, Stack, Text } from "@mantine/core";
 import { IconChartLine } from "@tabler/icons-react";
 import SectionSummary, { summaryValue } from "@/components/shared/SectionSummary";
 import { formatCADCompact } from "@/utils/format";
@@ -57,13 +57,16 @@ export default function InputForm({
     };
   };
 
-  const flex = typeof input.flexibility === "number" ? input.flexibility : 0;
+  const constantDollar = input.floorPct === 0 && input.ceilingPct === 0;
+  const limitsSummary = constantDollar
+    ? "fixed withdrawals"
+    : `−${summaryValue(input.floorPct)}% to +${summaryValue(input.ceilingPct)}%`;
   const isCustomGamma = !GAMMA_PRESETS.some((gamma) => isSame(input.gamma, gamma));
   const leveraged = typeof input.maxEquityPct === "number" && input.maxEquityPct > 100;
   const gammaDescription =
     "How much you dislike uncertain retirement spending. 1 to 2 = very aggressive, 3 to 5 = moderate, 6 to 10 = very cautious." +
-    (flex === 0
-      ? " With constant-dollar spending, γ barely changes the allocation, because the plan is driven by avoiding shortfall years. It matters once spending is flexible."
+    (constantDollar
+      ? " With no spending cuts or raises, γ mostly changes the working years: in retirement the allocation is driven by avoiding years the portfolio cannot pay."
       : "");
 
   return (
@@ -107,17 +110,16 @@ export default function InputForm({
 
         <Accordion.Item value="retirement">
           <Accordion.Control>
-            Retirement targets
-            <SectionSummary>{`${summaryValue(input.targetIncome, formatCADCompact)}/yr · to age ${summaryValue(input.planningAge)}`}</SectionSummary>
+            Retirement income
+            <SectionSummary>{`${summaryValue(input.withdrawalRate)}% withdrawal · to age ${summaryValue(input.planningAge)}`}</SectionSummary>
           </Accordion.Control>
           <Accordion.Panel>
             <Stack gap={0}>
               <UserInputFormItem
-                {...num("targetIncome")}
-                label="Target retirement income"
-                labelHelperText="Gross retirement income including guaranteed income."
-                prefix="$"
-                thousandSeparator
+                {...num("withdrawalRate")}
+                label="Withdrawal rate"
+                labelHelperText="The share of your balance at retirement that you withdraw in the first year. Later years take the same amount in today's dollars, unless you allow spending cuts or raises under Spending & risk. Guaranteed income is paid on top."
+                suffix="%"
               />
               <UserInputFormItem
                 {...num("planningAge")}
@@ -137,7 +139,7 @@ export default function InputForm({
                 {...num("guaranteedStartAge")}
                 label="Guaranteed income starts at"
                 allowDecimal={false}
-                labelHelperText="If this is after your retirement age, the portfolio funds your whole target until then (a bridge). At or before retirement means it is paid from retirement."
+                labelHelperText="If this is after your retirement age, you live on the withdrawals alone until then, so income is lower in those years. At or before retirement means it is paid from retirement."
                 suffix=" yrs"
               />
             </Stack>
@@ -147,42 +149,28 @@ export default function InputForm({
         <Accordion.Item value="prefs">
           <Accordion.Control>
             Spending &amp; risk
-            <SectionSummary>{`flexibility ${flex.toFixed(2)} · γ ${summaryValue(input.gamma)} · β ${summaryValue(input.beta)}`}</SectionSummary>
+            <SectionSummary>{`${limitsSummary} · γ ${summaryValue(input.gamma)} · β ${summaryValue(input.beta)}`}</SectionSummary>
           </Accordion.Control>
           <Accordion.Panel>
             <Stack gap={0}>
-              <Stack gap={4} className={`${fieldRowClasses.frame} ${fieldRowClasses.block}`}>
-                <FieldHeader
-                  label="Spending flexibility"
-                  description="How much retirement spending responds to markets. 0 = fixed real dollars (spend the same after a crash); 1 = fully follows the portfolio (a 20% drop cuts that year's withdrawal ~20%). 0.5 sits halfway."
-                />
-                <Box w="85%" mx="auto" pt="xs" pb="md">
-                  <Slider
-                    value={flex}
-                    onChange={(v) => onChange("flexibility", v)}
-                    thumbLabel="Spending flexibility"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    marks={[
-                      { value: 0, label: "Constant $" },
-                      { value: 0.5, label: "Half" },
-                      { value: 1, label: "Flexible" },
-                    ]}
-                    styles={{ markLabel: { fontSize: 12, color: "var(--pf-muted)" } }}
-                    label={(v) => v.toFixed(2)}
-                  />
-                </Box>
-              </Stack>
-
-              {flex > 0 && (
-                <UserInputFormItem
-                  {...num("withdrawalRate")}
-                  label="Withdrawal rate"
-                  description="The percentage of the current portfolio drawn each year for the flexible part of spending."
-                  suffix="%"
-                />
-              )}
+              <Text size="xs" c="dimmed" className={fieldRowClasses.frame}>
+                Each year you withdraw your rate times what the portfolio is worth now, kept between
+                a floor and a ceiling set from the first-year amount. With both at 0%, you withdraw
+                the first-year amount every year. This is the floor and ceiling method of the
+                Withdrawal Strategies tool.
+              </Text>
+              <UserInputFormItem
+                {...num("floorPct")}
+                label="Maximum spending cut"
+                description="The furthest withdrawals can fall below the first-year amount."
+                suffix="%"
+              />
+              <UserInputFormItem
+                {...num("ceilingPct")}
+                label="Maximum spending raise"
+                description="The furthest withdrawals can rise above the first-year amount."
+                suffix="%"
+              />
 
               <Stack gap={4} className={`${fieldRowClasses.frame} ${fieldRowClasses.block}`}>
                 <FieldHeader label="Risk aversion (γ)" description={gammaDescription} />
@@ -221,7 +209,7 @@ export default function InputForm({
               <UserInputFormItem
                 {...num("beta")}
                 label="Time preference (β)"
-                description="How much you value spending later in retirement compared with earlier years. 1.0 = value every year equally, 0.985 = balanced, 0.97 = strongly favour earlier years."
+                description="How much you value spending later in retirement compared with earlier years. 1.0 = value every year equally, 0.98 = balanced, 0.95 = strongly favour earlier years."
                 step={0.005}
               />
             </Stack>

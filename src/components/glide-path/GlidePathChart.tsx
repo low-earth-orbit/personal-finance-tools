@@ -92,9 +92,15 @@ export default function GlidePathChart({
   const levCap = result.params.maxLeverage * 100;
   const { yMax, ticks: equityTicks } = buildEquityAxis(levCap);
 
-  // Detect a notable terminal change to footnote it. At flex=1 the last-year allocation does not
-  // affect the objective and ties are kept at the incoming value; at flex<1 the end value is a
-  // genuine optimum of a no-bequest horizon.
+  // Footnote a sharp fall at retirement, which looks like an error without its reason.
+  const firstRetirement = result.schedule.findIndex((block) => block.phase === "retire");
+  const retirementDrop =
+    firstRetirement > 0 &&
+    result.schedule[firstRetirement - 1].equityPct - result.schedule[firstRetirement].equityPct >=
+      15;
+
+  // Detect a notable terminal change to footnote it: the end value is a genuine optimum of a
+  // no-bequest horizon.
   const lastBlock = result.schedule.at(-1);
   const prevBlock = result.schedule.at(-2);
   const terminalDerisk =
@@ -129,7 +135,7 @@ export default function GlidePathChart({
               ifOverflow="visible"
               label={{
                 value: "Retirement",
-                position: "insideTopRight",
+                position: "insideBottomRight",
                 fill: "var(--pf-muted)",
                 fontSize: 12,
               }}
@@ -201,6 +207,17 @@ export default function GlidePathChart({
           ? "Paths: stationary block bootstrap from JST Macrohistory (16 countries, 1871–2020), rescaled to forward-CMA marginals."
           : "Paths: IID normal draws from the forward-CMA capital-market curve."}
       </Text>
+      {retirementDrop && (
+        <Text size="xs" c="dimmed" mt="xs">
+          <Text span fw={600}>
+            Why the drop at {retireAge}:
+          </Text>{" "}
+          your withdrawal is set by the balance on that day. Before it, a market fall lowers the
+          withdrawal; after it, the withdrawal falls by no more than your maximum spending cut, so a
+          market fall can empty the portfolio. In the default plan, spreading the change over the
+          five years before retirement costs under 1% of CE income.
+        </Text>
+      )}
       {terminalDerisk && (
         <Text size="xs" c="dimmed" mt="xs">
           <Text span fw={600}>

@@ -11,19 +11,19 @@ inputs instead and prints the equivalent flag command.
 
 EXAMPLES
 --------
-  # constant-$ spending, 30y accumulation + 30y retirement, per-age, labelled by age
-  python3 analysis/recommend_glide.py --accum 30 --retire 30 --flex 0 --guaranteed-income 20000 --start-age 35
+  # withdraw 4% of the balance at retirement, then the same real amount every year, labelled by age
+  python3 analysis/recommend_glide.py --accum 40 --retire 30 --withdrawal-rate 0.04 --start-age 25
 
-  # semi-flexible, 5-year steps, more risk-averse, and save a plot
-  python3 analysis/recommend_glide.py --accum 25 --retire 35 --flex 0.5 --guaranteed-income 30000 \\
-      --interval 5 --gamma 6 --start-age 40 --plot myglide.png
+  # spending may fall 15% or rise 20% from the first year's, more risk-averse, and save a plot
+  python3 analysis/recommend_glide.py --accum 25 --retire 35 --floor 0.15 --ceiling 0.20 \\
+      --savings 200000 --gamma 6 --start-age 40 --plot myglide.png
 
   # allow lifecycle leverage: up to 1.5x equity, borrowing at 1.5% real
   python3 analysis/recommend_glide.py --accum 30 --retire 30 --gamma 2 --max-leverage 1.5 --borrow-cost 1.5
 
   # use your own capital-market curve (CSV rows: equity_weight,mean,vol — nominal geometric % by
   # default; iid-mc and forward-block only)
-  python3 analysis/recommend_glide.py --curve mycurve.csv --flex 1 --guaranteed-income 40000
+  python3 analysis/recommend_glide.py --curve mycurve.csv --guaranteed-income 40000
 
   # raw history (pooled per-country sequences), preserving sequencing in stationary circular blocks
   python3 analysis/recommend_glide.py --mode historical-block --block-years 10 --interval 5
@@ -31,8 +31,8 @@ EXAMPLES
   # the equal-weight world average instead of per-country sequences
   python3 analysis/recommend_glide.py --mode forward-block --dataset world
 
-  # retire at 60, CPP/OAS from 65 (the portfolio funds the whole target until then), some bequest
-  python3 analysis/recommend_glide.py --start-age 40 --accum 20 --retire 35 \
+  # retire at 60, CPP/OAS from 65 (income is the withdrawal alone until then), some bequest
+  python3 analysis/recommend_glide.py --start-age 25 --accum 35 --retire 35 \
       --guaranteed-start-age 65 --bequest-weight 0.25
 
   # the same household under all four return models in one table
@@ -54,6 +54,7 @@ import argparse
 from .markets import DATASETS, CMA_CURVE, RETURN_MODES
 from .recommender import recommend_glide_path
 from .report import format_summary, plot_glide_path, run_demo
+from .simulate import BEQUEST_OFFSET, MIN_GUARANTEED_INCOME
 
 # --compare-modes: (label, engine overrides). The last row is the post-1990 monetary regime.
 COMPARE_MODES = (
@@ -98,11 +99,19 @@ def load_curve(path):
     return rows
 
 
+def _print_reliability_note(params):
+    if params["guaranteed_income"] < MIN_GUARANTEED_INCOME:
+        print(f"  WARNING: guaranteed income is below ${MIN_GUARANTEED_INCOME:,.0f}/yr, so the few "
+              "simulations that run out decide the\n  score. The schedule, CE and comparison can "
+              "change a lot with the random seed.")
+
+
 def print_rec(rec):
     """Header line, summary stats, and the per-step schedule."""
     p = rec["params"]
-    spend = {0.0: "constant $", 0.5: "semi-flex 50%", 1.0: "flexible 100%"}.get(
-        p["flexibility"], f"flex {p['flexibility']:.2f}")
+    spend = f"withdraw {p['withdrawal_rate'] * 100:g}% of the balance at retirement"
+    if p["floor"] or p["ceiling"]:
+        spend += f", then −{p['floor'] * 100:g}% to +{p['ceiling'] * 100:g}%"
     by_age = "age_start" in rec["schedule"][0]
     lev = (f" | leverage≤{p['max_leverage']:g}× @{p['borrow_cost']:g}% real"
            if p.get("max_leverage", 1.0) > 1 else "")
@@ -132,9 +141,9 @@ def print_rec(rec):
               f"{p['history_observations']} annual observations | "
               f"{p['history_country_count']} countries{block}")
     print(format_summary(rec))
-    ratio = rec.get("funding_ratio")
-    ratio_text = f" ({ratio * 100:.1f}% of expected retirement balance)" if ratio is not None else ""
-    print(f"  year-1 portfolio draw: ${rec['initial_target_draw']:,.0f}{ratio_text}")
+    _print_reliability_note(p)
+    print(f"  median balance at retirement: ${rec['median_retirement_balance']:,.0f} → first-year "
+          f"withdrawal ${rec['first_year_withdrawal']:,.0f}")
     if rec.get("flat_equity_pct") is not None:
         edge = rec["ce_income"] - rec["flat_ce_income"]
         flat_allocation = f"{rec['flat_equity_pct']:.0f}% equity"
@@ -150,10 +159,6 @@ def print_rec(rec):
     if bequest and rec.get("welfare_ce") is not None:
         print(f"  welfare CE incl. bequest: ${rec['welfare_ce']:,.0f}/yr "
               f"(best constant ${rec['flat_welfare_ce']:,.0f}/yr)")
-    if rec.get("over_funded"):
-        print("  ! Your plan is over-funded: the allocation doesn't change your income. Add a "
-              "bequest weight or retire earlier.\n    (The weights shown are the middle of a tie, "
-              "not an optimum.)")
     print(f"\n  {'age' if by_age else 'year':>5}  equity%  phase")
     for e in rec["schedule"]:
         x = e["age_start"] if by_age else e["year_start"]
@@ -161,7 +166,7 @@ def print_rec(rec):
 
 
 def print_mode_comparison(recs):
-    """One table: each return model's schedule, CE, full-path shortfall and best constant."""
+    """One table: each return model's schedule, CE, shortfall and best constant."""
     labels = list(recs)
     first = recs[labels[0]]
     by_age = "age_start" in first["schedule"][0]
@@ -174,14 +179,16 @@ def print_mode_comparison(recs):
         print(f"  {x:>6}  {e['phase']:<6} {row}")
     rows = (
         ("CE $/yr", lambda r: f"{r['ce_income']:,.0f}"),
+        ("median income", lambda r: f"{r['median_income']:,.0f}"),
+        ("bad case", lambda r: f"{r['bad_case_income']:,.0f}"),
         ("shortfall", lambda r: f"{r['depletion'] * 100:.1f}%"),
         ("best const.", lambda r: f"{r['flat_equity_pct']:.0f}%"),
         ("const. CE", lambda r: f"{r['flat_ce_income']:,.0f}"),
-        ("over-funded", lambda r: "yes" if r.get("over_funded") else "no"),
     )
     for name, fmt in rows:
         print(f"  {name:<14}" + "".join(f"{fmt(recs[lbl]):>{width}}" for lbl in labels))
-    print("  shortfall = full-path rate (includes pre-retirement markets). See "
+    _print_reliability_note(first["params"])
+    print("  bad case = 5th percentile of average yearly income. See "
           "docs/glide-path/methodology.md \"Applying this\" for how to choose between models.")
 
 
@@ -197,27 +204,32 @@ def build_parser():
                     help="run iid-mc, forward-block, historical-block and historical-block "
                     "1990-2020 and print one comparison table")
     # core inputs
-    ap.add_argument("--accum", type=int, default=30, help="accumulation years")
+    ap.add_argument("--accum", type=int, default=40, help="accumulation years")
     ap.add_argument("--retire", type=int, default=30, help="retirement (planning-horizon) years")
-    ap.add_argument("--flex", type=float, default=0.0, help="spending flexibility 0..1 (0=constant $, 1=flexible)")
+    ap.add_argument("--withdrawal-rate", type=float, default=0.04,
+                    help="first-year withdrawal as a fraction of the balance at retirement; below "
+                    "about 0.03 every allocation pays nearly the same")
+    ap.add_argument("--floor", type=float, default=0.0,
+                    help="maximum spending cut below the first year's withdrawal (fraction)")
+    ap.add_argument("--ceiling", type=float, default=0.0,
+                    help="maximum spending raise above the first year's withdrawal (fraction, up to 2); "
+                    "--floor 0 --ceiling 0 = the same real amount every year")
     ap.add_argument("--guaranteed-income", type=float, default=20_000.0,
                     help="guaranteed retirement income ($/yr, from --guaranteed-start-age on)")
     ap.add_argument("--guaranteed-start-age", type=int, default=None,
                     help="age guaranteed income starts (requires --start-age; default: retirement "
-                    "age). Before it the portfolio funds the whole target")
+                    "age). Before it, income is the withdrawal alone")
     ap.add_argument("--interval", type=int, default=5, help="years per glide step (1=per-age, 5=every 5y)")
     ap.add_argument("--gamma", type=float, default=4.0, help="CRRA risk aversion (1 log, 4 base, 8 cautious)")
-    ap.add_argument("--beta", type=float, default=0.985, help="annual retirement-consumption discount factor")
+    ap.add_argument("--beta", type=float, default=0.98, help="annual retirement-consumption discount factor")
     ap.add_argument("--bequest-weight", type=float, default=0.0,
                     help="θ on u(money left + offset); 0 = no bequest motive, 0.25 some, 0.5 strong")
-    ap.add_argument("--bequest-offset", type=float, default=None,
-                    help="k in u(money left + k) ($; default: --target-income)")
+    ap.add_argument("--bequest-offset", type=float, default=BEQUEST_OFFSET,
+                    help="k in u(money left + k) ($)")
     ap.add_argument("--start-age", type=int, default=None, help="label the schedule by age instead of year")
     # household scale (real dollars)
-    ap.add_argument("--savings", type=float, default=100_000.0, help="Start savings ($)")
-    ap.add_argument("--contrib", type=float, default=15_000.0, help="annual contribution ($/yr, accumulation)")
-    ap.add_argument("--target-income", type=float, default=60_000.0, help="target real retirement income ($/yr)")
-    ap.add_argument("--withdrawal-rate", type=float, default=0.04, help="rate for the flexible spending part")
+    ap.add_argument("--savings", type=float, default=0.0, help="Start savings ($)")
+    ap.add_argument("--contrib", type=float, default=10_000.0, help="annual contribution ($/yr, accumulation)")
     ap.add_argument("--inflation", type=float, default=2.1,
                     help="inflation %% used to deflate the curve to real (iid-mc and forward-block)")
     ap.add_argument("--curve-mean-basis", choices=("geometric", "arithmetic"), default="geometric",
@@ -302,30 +314,34 @@ def main(argv=None):
 
     curve = load_curve(args.curve) if args.curve else CMA_CURVE
     kwargs = dict(
-        flexibility=args.flex, guaranteed_income=args.guaranteed_income,
+        withdrawal_rate=args.withdrawal_rate, floor=args.floor, ceiling=args.ceiling,
+        guaranteed_income=args.guaranteed_income,
         guaranteed_delay=_guaranteed_delay(ap, args),
         alloc_curve=curve, interval=args.interval, gamma=args.gamma, beta=args.beta,
         bequest_weight=args.bequest_weight, bequest_offset=args.bequest_offset,
         max_leverage=args.max_leverage, borrow_cost=args.borrow_cost,
         retirement_max_equity=args.retirement_max_equity,
         start_age=args.start_age, current_savings=args.savings, annual_contribution=args.contrib,
-        target_income=args.target_income, withdrawal_rate=args.withdrawal_rate, inflation=args.inflation,
-        curve_mean_basis=args.curve_mean_basis, block_years=args.block_years,
-        dataset=args.dataset, n_paths=args.n_paths,
+        inflation=args.inflation, curve_mean_basis=args.curve_mean_basis, block_years=args.block_years, dataset=args.dataset,
+        n_paths=args.n_paths,
     )
+    def recommend(**overrides):
+        try:
+            return recommend_glide_path(args.accum, args.retire, **{**kwargs, **overrides})
+        except ValueError as err:
+            ap.error(str(err))
+
     if args.compare_modes:
         recs = {}
         for label, overrides in COMPARE_MODES:
             print(f"  running {label}…", flush=True)
-            recs[label] = recommend_glide_path(args.accum, args.retire, **{**kwargs, **overrides})
+            recs[label] = recommend(**overrides)
         print()
         print_mode_comparison(recs)
         to_plot = recs
     else:
-        rec = recommend_glide_path(
-            args.accum, args.retire, return_mode=mode,
-            exclude_countries=args.exclude_countries, exclude_years=exclude_years, **kwargs,
-        )
+        rec = recommend(return_mode=mode, exclude_countries=args.exclude_countries,
+                        exclude_years=exclude_years)
         print_rec(rec)
         to_plot = rec
     if args.plot or args.show:

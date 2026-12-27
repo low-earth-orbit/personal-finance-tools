@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULTS } from "./presets";
-import { validateGlidePathInput } from "./validation";
+import { FIELD_CONSTRAINTS, validateGlidePathInput } from "./validation";
 import type { GlidePathInput } from "./types";
+import { FIELD_CONSTRAINTS as WITHDRAWAL_CONSTRAINTS } from "@/utils/withdrawal-strategies/validation";
 
 const base = (o: Partial<GlidePathInput> = {}): GlidePathInput => ({
   ...DEFAULTS,
@@ -11,10 +12,14 @@ const base = (o: Partial<GlidePathInput> = {}): GlidePathInput => ({
 describe("validateGlidePathInput", () => {
   it("uses the shared baseline model defaults", () => {
     expect(DEFAULTS).toMatchObject({
-      flexibility: 0,
+      startAge: 25,
+      startSavings: 0,
+      annualContribution: 10000,
       withdrawalRate: 4,
+      floorPct: 0,
+      ceilingPct: 0,
       gamma: 4,
-      beta: 0.985,
+      beta: 0.98,
       borrowCost: 2,
     });
   });
@@ -24,7 +29,7 @@ describe("validateGlidePathInput", () => {
   });
 
   it("flags a retirement age that is not after the start age", () => {
-    const errors = validateGlidePathInput(base({ retirementAge: 35 }));
+    const errors = validateGlidePathInput(base({ startAge: 60, retirementAge: 60 }));
     expect(errors.retirementAge).toMatch(/must be after your start age/i);
   });
 
@@ -33,34 +38,41 @@ describe("validateGlidePathInput", () => {
     expect(errors.planningAge).toMatch(/must be after retirement/i);
   });
 
+  it("requires at least $10,000 of guaranteed income", () => {
+    expect(validateGlidePathInput(base({ guaranteedIncome: 9_999 })).guaranteedIncome).toBeTruthy();
+    expect(validateGlidePathInput(base({ guaranteedIncome: 10_000 })).guaranteedIncome).toBe(
+      undefined,
+    );
+  });
+
   it("flags an out-of-range field", () => {
     const errors = validateGlidePathInput(base({ guaranteedIncome: -1 }));
     expect(errors.guaranteedIncome).toBeTruthy();
   });
 
-  it("rejects fully covered constant-dollar spending", () => {
-    const errors = validateGlidePathInput(
-      base({ flexibility: 0, targetIncome: 60000, guaranteedIncome: 60000 }),
-    );
-    expect(errors.targetIncome).toMatch(/must exceed guaranteed income/i);
+  it("needs savings to withdraw from", () => {
+    const errors = validateGlidePathInput(base({ startSavings: 0, annualContribution: 0 }));
+    expect(errors.annualContribution).toMatch(/current savings or annual savings above \$0/i);
+    expect(validateGlidePathInput(base({ startSavings: 1000, annualContribution: 0 }))).toEqual({});
   });
 
-  it("allows fully covered spending when flexibility is positive", () => {
+  it("limits the withdrawal rate to 3% through 10%", () => {
+    expect(validateGlidePathInput(base({ withdrawalRate: 3 }))).toEqual({});
+    expect(validateGlidePathInput(base({ withdrawalRate: 2.9 })).withdrawalRate).toBeTruthy();
+    expect(validateGlidePathInput(base({ withdrawalRate: 12 })).withdrawalRate).toBeTruthy();
     expect(
-      validateGlidePathInput(
-        base({ flexibility: 0.5, targetIncome: 60000, guaranteedIncome: 60000 }),
-      ),
-    ).toEqual({});
+      validateGlidePathInput(base({ withdrawalRate: Number.NaN })).withdrawalRate,
+    ).toBeTruthy();
   });
 
-  it("allows fully covered spending with a bequest weight, but not via a bridge", () => {
-    const covered = { flexibility: 0, targetIncome: 60000, guaranteedIncome: 60000 };
-    // Bridge years are floored at the guaranteed amount, so every allocation still ties.
-    expect(
-      validateGlidePathInput(base({ ...covered, retirementAge: 60, guaranteedStartAge: 65 }))
-        .targetIncome,
-    ).toMatch(/must exceed guaranteed income/i);
-    expect(validateGlidePathInput(base({ ...covered, bequestWeight: 0.25 }))).toEqual({});
+  it("shares the withdrawal-strategies limits on spending cuts and raises", () => {
+    for (const key of ["floorPct", "ceilingPct"] as const) {
+      const { min, max } = WITHDRAWAL_CONSTRAINTS[key];
+      expect(FIELD_CONSTRAINTS[key]).toMatchObject({ min, max });
+      expect(validateGlidePathInput(base({ [key]: max }))).toEqual({});
+      expect(validateGlidePathInput(base({ [key]: max + 1 }))[key]).toBeTruthy();
+      expect(validateGlidePathInput(base({ [key]: -1 }))[key]).toBeTruthy();
+    }
   });
 
   it("requires guaranteed income to start before the plan ends", () => {
@@ -85,18 +97,6 @@ describe("validateGlidePathInput", () => {
       const value = base()[key] + 0.5;
       expect(validateGlidePathInput(base({ [key]: value }))[key]).toMatch(/whole number/i);
     }
-  });
-
-  it("ignores an invalid withdrawal rate while spending flexibility is 0", () => {
-    expect(
-      validateGlidePathInput(base({ flexibility: 0, withdrawalRate: 12 })).withdrawalRate,
-    ).toBeUndefined();
-    expect(
-      validateGlidePathInput(base({ flexibility: 0, withdrawalRate: Number.NaN })).withdrawalRate,
-    ).toBeUndefined();
-    expect(
-      validateGlidePathInput(base({ flexibility: 0.5, withdrawalRate: 12 })).withdrawalRate,
-    ).toBeTruthy();
   });
 
   it("ignores an invalid borrow cost while max equity needs no borrowing", () => {

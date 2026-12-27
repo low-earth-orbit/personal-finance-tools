@@ -38,33 +38,35 @@ export const DEFAULT_ALLOC_CURVE: AllocAnchor[] = [
  */
 export const DEFAULTS = {
   // ── About you ─────────────────────────────────────────────
-  startAge: 35,
+  startAge: 25,
   retirementAge: 65,
   planningAge: 95,
-  startSavings: 100000,
-  annualContribution: 15000,
+  startSavings: 0,
+  annualContribution: 10000,
 
   // ── Retirement income ─────────────────────────────────────
-  /** Target real annual spending in retirement. */
-  targetIncome: 60000,
   /** Guaranteed real annual income (CPP/OAS/DB) once it starts. */
   guaranteedIncome: 20000,
   /**
-   * Age guaranteed income starts. Before it (a "bridge" after an earlier retirement) the
-   * portfolio funds the whole target; an age at or before retirement means from retirement.
+   * Age guaranteed income starts. Before it (a "bridge" after an earlier retirement) income is
+   * the withdrawal alone; an age at or before retirement means from retirement.
    */
   guaranteedStartAge: 65,
-
-  // ── Spending & preferences ────────────────────────────────
-  /** 0 = constant real $; 1 = fully proportional to the balance; blends between. */
-  flexibility: 0,
-  /** When spending flexibly, the % of the live balance drawn each year. */
+  /** First-year withdrawal, as a % of each path's balance at retirement. */
   withdrawalRate: 4,
+  /**
+   * The floor and ceiling of the withdrawal-strategies tool: how far a year's withdrawal may fall
+   * below / rise above the first year's, in %. Both 0 = the first year's amount every year.
+   */
+  floorPct: 0,
+  ceilingPct: 0,
+
+  // ── Preferences ───────────────────────────────────────────
   /** CRRA risk aversion */
   gamma: 4,
   /** Annual time-discount factor. */
-  beta: 0.985,
-  /** Bequest weight θ on u(money left + one year of target spending); 0 = none. */
+  beta: 0.98,
+  /** Bequest weight θ on u(money left + `BEQUEST_OFFSET`); 0 = none. */
   bequestWeight: 0,
 
   // ── Leverage ──────────────────────────────────────────────
@@ -83,6 +85,16 @@ export const DEFAULTS = {
   /** Years each recommended equity allocation is held before the next glide step. */
   interval: 5,
 } as const;
+
+/** k in the bequest term u(money left + k), real $: keeps the utility of leaving nothing finite. */
+export const BEQUEST_OFFSET = 60_000;
+
+/**
+ * Lowest guaranteed income the app accepts (real $/yr), and the least a year before guaranteed
+ * income starts counts for in the score. Near $0, CRRA utility lets a few paths that run out
+ * decide the result.
+ */
+export const MIN_GUARANTEED_INCOME = 10_000;
 
 /** Discrete grid step for the equity-weight search (fraction of equity). */
 export const GRID_STEP = 0.05;
@@ -107,39 +119,16 @@ export function withFixedSettings<T extends { maxEquityPct: unknown }>(input: T)
 }
 
 /**
- * Fields the form hides because they cannot affect the result: the withdrawal rate when spending
- * is constant-dollar, and the borrow cost when the equity cap needs no borrowing. Their values may
- * be stale or invalid, so validation skips them (`isFieldUsed`) and the engine replaces them with
- * defaults (`withUnusedFieldsDefaulted`) so an invalid hidden value cannot reach the maths.
+ * The form hides the borrow cost when the equity cap needs no borrowing. Its value may then be
+ * stale or invalid, so validation skips it and the engine replaces it with the default
+ * (`withUnusedFieldsDefaulted`), keeping an invalid hidden value out of the maths.
  */
-export function isFieldUsed(
-  key: "withdrawalRate" | "borrowCost",
-  input: { flexibility: unknown; maxEquityPct: unknown },
-): boolean {
-  if (key === "withdrawalRate") return !(input.flexibility === 0);
+export function isBorrowCostUsed(input: { maxEquityPct: unknown }): boolean {
   return !(typeof input.maxEquityPct === "number" && input.maxEquityPct <= 100);
 }
 
-export function withUnusedFieldsDefaulted<
-  T extends {
-    flexibility: unknown;
-    maxEquityPct: unknown;
-    withdrawalRate: unknown;
-    borrowCost: unknown;
-  },
->(input: T): T {
-  return {
-    ...input,
-    withdrawalRate: isFieldUsed("withdrawalRate", input)
-      ? input.withdrawalRate
-      : DEFAULTS.withdrawalRate,
-    borrowCost: isFieldUsed("borrowCost", input) ? input.borrowCost : DEFAULTS.borrowCost,
-  };
+export function withUnusedFieldsDefaulted<T extends { maxEquityPct: unknown; borrowCost: unknown }>(
+  input: T,
+): T {
+  return isBorrowCostUsed(input) ? input : { ...input, borrowCost: DEFAULTS.borrowCost };
 }
-
-/** Spending-flexibility presets (fraction). */
-export const FLEX_PRESETS = [
-  { value: 0, label: "Constant $" },
-  { value: 0.5, label: "Half-flex" },
-  { value: 1, label: "Fully flexible" },
-] as const;

@@ -9,7 +9,8 @@ function renderForm(input: Partial<GlidePathInput> = {}) {
     <InputForm
       input={{
         ...DEFAULTS,
-        flexibility: 0.5,
+        floorPct: 15,
+        ceilingPct: 20,
         maxEquityPct: 150,
         ...input,
       }}
@@ -45,16 +46,30 @@ describe("glide-path InputForm guidance", () => {
     openSpendingAndRisk();
 
     expect(await screen.findByRole("group", { name: "Risk aversion" })).toBeInTheDocument();
-    expect(
-      screen.getByText(/The percentage of the current portfolio drawn each year/i),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Time preference (β)" })).toHaveValue("0.985");
+    expect(screen.getByRole("textbox", { name: "Time preference (β)" })).toHaveValue("0.98");
   });
 
-  it("explains that gamma is nearly inert for constant-dollar spending", () => {
-    renderForm({ flexibility: 0 });
+  it("asks for a withdrawal rate instead of a target income", () => {
+    renderForm();
 
-    expect(screen.getByText(/γ barely changes the allocation/i)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Withdrawal rate" })).toHaveValue("4%");
+    expect(screen.queryByText(/target income/i)).toBeNull();
+    expect(screen.queryByText(/spending flexibility/i)).toBeNull();
+  });
+
+  it("takes the floor-and-ceiling method's cut and raise limits", async () => {
+    renderForm();
+    openSpendingAndRisk();
+
+    expect(await screen.findByRole("textbox", { name: "Maximum spending cut" })).toHaveValue("15%");
+    expect(screen.getByRole("textbox", { name: "Maximum spending raise" })).toHaveValue("20%");
+    expect(screen.queryByText(/γ mostly changes the working years/i)).toBeNull();
+  });
+
+  it("explains what gamma changes when spending never moves", () => {
+    renderForm({ floorPct: 0, ceilingPct: 0 });
+
+    expect(screen.getByText(/γ mostly changes the working years/i)).toBeInTheDocument();
   });
 
   it("keeps optional and advanced detail in helper popovers", async () => {

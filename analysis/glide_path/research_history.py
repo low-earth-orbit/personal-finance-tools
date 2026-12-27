@@ -25,7 +25,7 @@ Sections (choose with --sections; default all):
   cpi-basis: how well US CPI (XSTH's index) tracks Canadian CPI, by era and horizon
   gic-ladder: three-leg sleeve — synthetic short TIPS (XSTH), nominal bonds (ZGB), 5y GIC ladder
   regret  : CE regret of constant weights and the iid recommended glide across historical cuts
-  funding : funding-ratio and matched-spending flexibility sweeps
+  withdrawal: withdrawal-rate, spending-limit and guaranteed-income sweeps under both web modes
 
   python3 -m analysis.glide_path.research_history --sections matrix vr
   python3 -m analysis.glide_path.research_history --quick          # faster, lower fidelity
@@ -49,6 +49,16 @@ DISASTER_YEARS = ["1914-1923", "1939-1948"]  # WWI + hyperinflation; WWII + afte
 
 # Stable six: long, usable series with no hyperinflation, occupation, or market closure.
 STABLE_SIX = ["USA", "UK", "Canada", "Australia", "Switzerland", "Sweden"]
+
+
+# The app's default household: age 25 to 65 saving $10,000 a year from $0, then 30 years retired.
+APP_HOUSEHOLD = dict(accum_years=40, retire_years=30, current_savings=0.0,
+                     annual_contribution=10_000.0, guaranteed_income=20_000.0)
+# Its retirement alone, from about its median balance at 65: the default for the other sections.
+# Over a whole life the best constant weight is 90-100% in both of the app's return models, because
+# the saving years want stocks whatever the bonds do; the retirement years are where they differ.
+RETIREMENT_ONLY = dict(accum_years=0, retire_years=30, current_savings=1_000_000.0,
+                       annual_contribution=0.0, guaranteed_income=20_000.0)
 
 
 def split_sampler(block_asset):
@@ -83,9 +93,10 @@ def base_kwargs(args, **overrides):
     kwargs = dict(
         accum_years=args.accum,
         retire_years=args.retire,
-        flexibility=args.flex,
+        withdrawal_rate=args.withdrawal_rate,
+        floor=args.floor,
+        ceiling=args.ceiling,
         guaranteed_income=args.guaranteed_income,
-        target_income=args.target_income,
         current_savings=args.savings,
         annual_contribution=args.contrib,
         interval=args.interval,
@@ -112,7 +123,7 @@ def summary_row(label, rec):
         f"  {label:<34} glide[{glide_string(rec):<29}] "
         f"CE ${rec['ce_income']:>7,.0f}  | best-const {rec['flat_equity_pct']:>3.0f}% "
         f"CE ${rec['flat_ce_income']:>7,.0f}  (edge {edge:+,.0f}/yr)  "
-        f"dd-deplete {rec['drawdown_depletion'] * 100:>4.1f}%"
+        f"shortfall {rec['depletion'] * 100:>4.1f}%"
     )
 
 
@@ -139,10 +150,10 @@ def run_matrix(args):
     print("\n" + "=" * 100)
     print(f"FACTORIAL x DATASET  (raw optimized glide; γ={args.gamma:g}, "
           f"{args.accum}y accum + {args.retire}y retire, ${args.savings:,.0f}, "
-          f"target ${args.target_income:,.0f}, guaranteed ${args.guaranteed_income:,.0f})")
+          f"withdrawing {args.withdrawal_rate * 100:g}%, guaranteed ${args.guaranteed_income:,.0f})")
     print("=" * 100)
     print("  Rows compare return modes and world/pooled historical datasets under the same household inputs.")
-    print("  Interpret the optimized glide, constant-weight comparator, and depletion columns together.")
+    print("  Interpret the optimized glide, constant-weight comparator, and shortfall columns together.")
     for label, overrides in matrix_cells(args):
         rec = recommend_glide_path(**base_kwargs(args, **overrides))
         print(summary_row(label, rec))
@@ -579,7 +590,7 @@ def run_regret(args):
     recs = {}
     for label, overrides in regimes:
         recs[label] = recommend_glide_path(
-            **base_kwargs(args, flexibility=0.0, return_flat_curve=True, **overrides)
+            **base_kwargs(args, floor=0.0, ceiling=0.0, return_flat_curve=True, **overrides)
         )
 
     print("\n" + "=" * 100)
@@ -609,7 +620,8 @@ def run_regret(args):
     for label, overrides in regimes:
         eval_kwargs = base_kwargs(
             args,
-            flexibility=0.0,
+            floor=0.0,
+            ceiling=0.0,
             n_paths=max(args.paths, 40_000),
             **overrides,
         )
@@ -618,79 +630,30 @@ def run_regret(args):
         print(f"  {label:<22} ${score['ce_income']:>9,.0f} ${best_ce - score['ce_income']:>9,.0f}")
 
 
-def _funding_kwargs(args, **overrides):
-    """Funding section's default 30y+30y household scenario."""
-    defaults = dict(
-        accum_years=30,
-        retire_years=30,
-        current_savings=100_000.0,
-        annual_contribution=15_000.0,
-        guaranteed_income=20_000.0,
-        target_income=60_000.0,
-        return_mode="iid-mc",
-        dataset="pooled",
-    )
-    defaults.update(overrides)
-    return base_kwargs(args, **defaults)
-
-
-def run_funding(args):
-    """Funding-ratio and matched-spending comparisons under iid-mc."""
-    pairs = [(300_000, 30_000), (200_000, 20_000), (200_000, 15_000), (150_000, 15_000),
-             (100_000, 15_000), (120_000, 12_000), (100_000, 10_000)]
+def run_withdrawal(args):
+    """Withdrawal rate, spending limits and guaranteed income for the app's default household."""
     print("\n" + "=" * 100)
-    print("FUNDING AND SPENDING FLEXIBILITY (iid-mc; default 30y accumulation + 30y retirement household)")
+    print("WITHDRAWAL RATE, SPENDING LIMITS, GUARANTEED INCOME  (app default household, 40y + 30y)")
     print("=" * 100)
-    print("\n  Funding-ratio sweep (flex=0)")
-    print(f"  {'savings':>9} {'contrib':>9} {'funding':>8} {'tent':>7} {'best const':>11} {'CE':>10} {'full depl':>10}")
-    for savings, contrib in pairs:
-        rec = recommend_glide_path(**_funding_kwargs(
-            args, flexibility=0.0, current_savings=savings, annual_contribution=contrib
-        ))
-        print(f"  ${savings:>8,.0f} ${contrib:>8,.0f} {rec['funding_ratio'] * 100:>7.1f}% "
-              f"{rec['tent_pct']:>6.1f}% {rec['flat_equity_pct']:>10.1f}% ${rec['ce_income']:>9,.0f} "
-              f"{rec['depletion'] * 100:>9.1f}%")
-
-    constant = recommend_glide_path(**_funding_kwargs(args, flexibility=0.0, withdrawal_rate=0.04))
-    flex4 = recommend_glide_path(**_funding_kwargs(args, flexibility=1.0, withdrawal_rate=0.04))
-    gap = constant["initial_target_draw"]
-    matched_wr = 0.04
-    matched = None
-    for _ in range(2):
-        matched = recommend_glide_path(**_funding_kwargs(
-            args, flexibility=1.0, withdrawal_rate=matched_wr
-        ))
-        matched_wr = gap / matched["expected_retirement_balance"]
-    matched = recommend_glide_path(**_funding_kwargs(
-        args, flexibility=1.0, withdrawal_rate=matched_wr
-    ))
-    semi = recommend_glide_path(**_funding_kwargs(
-        args, flexibility=0.5, withdrawal_rate=matched_wr
-    ))
-    print("\n  Matched-spending flexibility")
-    print(f"  {'rule':<32} {'wr':>7} {'initial draw':>14} {'CE':>10} {'full depl':>10}")
-    for label, rec, wr in (
-        ("constant-$ default", constant, 0.04),
-        ("flex=1 at 4%", flex4, 0.04),
-        ("flex=1 matched to constant gap", matched, matched_wr),
-        ("semi-flex=0.5 at matched wr", semi, matched_wr),
-    ):
-        print(f"  {label:<32} {wr * 100:>6.2f}% ${rec['initial_target_draw']:>13,.0f} "
-              f"${rec['ce_income']:>9,.0f} {rec['depletion'] * 100:>9.1f}%")
-
-    constant_sweep = []
-    for target in (50_000, 55_000, 60_000, 62_500, 65_000, 70_000):
-        rec = recommend_glide_path(**_funding_kwargs(args, flexibility=0.0, target_income=target))
-        constant_sweep.append((rec["ce_income"], target, rec))
-    flex_sweep = []
-    for wr_pct in (2, 3, 4, 5, 5.5, 6, 7):
-        rec = recommend_glide_path(**_funding_kwargs(args, flexibility=1.0, withdrawal_rate=wr_pct / 100))
-        flex_sweep.append((rec["ce_income"], wr_pct, rec))
-    best_constant = max(constant_sweep, key=lambda item: item[0])
-    best_flex = max(flex_sweep, key=lambda item: item[0])
-    print("\n  Each rule at its own best spending level")
-    print(f"  constant-$ target sweep: best target ${best_constant[1]:,.0f}, CE ${best_constant[0]:,.0f}")
-    print(f"  flex=1 withdrawal sweep: best wr {best_flex[1]:g}%, CE ${best_flex[0]:,.0f}")
+    sweeps = [
+        ("withdrawal rate (constant dollars)",
+         [(f"{wr:g}%", dict(withdrawal_rate=wr / 100)) for wr in (2, 2.5, 3, 3.5, 4, 4.5, 5, 6)]),
+        ("maximum cut / maximum raise at 4%",
+         [(f"-{cut:.0%} / +{up:.0%}", dict(withdrawal_rate=0.04, floor=cut, ceiling=up))
+          for cut, up in ((0, 0), (0.15, 0), (0.15, 0.20), (0.30, 0.20), (0.90, 2.0))]),
+        ("guaranteed income at 4% (constant dollars)",
+         [(f"${g:,.0f}", dict(withdrawal_rate=0.04, guaranteed_income=g))
+          for g in (10_000.0, 20_000.0, 40_000.0)]),
+    ]
+    for mode in ("iid-mc", "forward-block"):
+        for title, cells in sweeps:
+            print(f"\n  -- {title}, {mode} --")
+            for label, overrides in cells:
+                kwargs = base_kwargs(args, **{**APP_HOUSEHOLD, "floor": 0.0, "ceiling": 0.0,
+                                              "return_mode": mode, "dataset": "pooled",
+                                              "block_years": args.block_years, **overrides})
+                rec = recommend_glide_path(**kwargs)
+                print(summary_row(label, rec), flush=True)
 
 
 # Sleeve-blend / regime-mixture inputs: the 1990-2020 cut, the base simulated real bond
@@ -725,7 +688,7 @@ def _blended(hist, share, variant, seed=7):
 
 def _constant_ce(args, history, sampler=None, mode="historical-block"):
     """CE income of each constant equity weight on one fixed sample (common random numbers)."""
-    kwargs = base_kwargs(args, flexibility=0.0, n_paths=max(args.paths, 8_000),
+    kwargs = base_kwargs(args, floor=0.0, ceiling=0.0, n_paths=max(args.paths, 8_000),
                          return_mode=mode, dataset="pooled",
                          block_years=args.block_years, history=history, sampler=sampler)
     years = args.accum + args.retire
@@ -967,15 +930,16 @@ def run_gic_ladder(args):
 REAL_GRID_MEANS = (0.010, 0.015, 0.020)
 REAL_GRID_PHIS = (0.0, 0.30)
 VR_MATCHED_PHI = 0.54  # realized leg VR(10) ~2.7, against the nominal historical bond's 2.66
-REAL_FUNDINGS = (("default  $100k / $15k", 100_000.0, 15_000.0),
-                 ("overfunded $200k / $20k", 200_000.0, 20_000.0))
+REAL_RATES = (0.04, 0.03)  # the app's default withdrawal rate and its lowest
 
 
-def _real_leg_args(args, savings, contrib):
-    """Methodology-note setup: 30 years saving, 30 years of constant-dollar retirement, 5-year steps."""
+def _real_leg_args(args, rate):
+    """Methodology-note setup: the retirement-only plan, constant dollars, 5-year steps."""
     return argparse.Namespace(
-        accum=30, retire=30, flex=0.0, savings=savings, contrib=contrib,
-        guaranteed_income=20_000.0, target_income=60_000.0, gamma=args.gamma, interval=5,
+        accum=RETIREMENT_ONLY["accum_years"], retire=RETIREMENT_ONLY["retire_years"],
+        withdrawal_rate=rate, floor=0.0, ceiling=0.0, savings=RETIREMENT_ONLY["current_savings"],
+        contrib=RETIREMENT_ONLY["annual_contribution"],
+        guaranteed_income=RETIREMENT_ONLY["guaranteed_income"], gamma=args.gamma, interval=5,
         block_years=args.block_years, paths=args.paths, passes=args.passes,
     )
 
@@ -1042,7 +1006,7 @@ LABEL_WIDTH = 44
 
 
 def _real_leg_task(task):
-    """One job at one funding level: every synthetic leg on one path seed, or (seed None) the
+    """One job at one withdrawal rate: every synthetic leg on one path seed, or (seed None) the
     deterministic historical rows: the nominal bond and the real-bond proxy."""
     seed, args = task
     hist = _forward_rescaled()
@@ -1083,7 +1047,7 @@ def _print_leg(label, rows, base_ce):
 
 
 def run_real_leg(args):
-    """Real versus nominal bonds (methodology note §4a, §4c), at both funding levels.
+    """Real versus nominal bonds (methodology note §4a, §4c), at both withdrawal rates.
 
     Synthetic legs are an AR(1) at the given persistence, mixed with the rescaled equity to hit
     the target correlation and affine-mapped to the target arithmetic mean and volatility; the
@@ -1091,7 +1055,7 @@ def run_real_leg(args):
     returns. They are averaged over LEG_SEEDS path seeds. The historical rows (nominal bond and
     real-bond proxy) need no seed. All legs are block-sampled jointly with equity."""
     print("\n" + "=" * 100)
-    print("REAL VS NOMINAL BONDS  (equity keeps historical sequencing; constant dollar, 30y+30y, 5y steps)")
+    print("REAL VS NOMINAL BONDS  (equity keeps historical sequencing; constant dollar, 30y retirement, 5y steps)")
     print(f"  synthetic legs: equity corr {REAL_CORR:.2f}, averaged over {len(LEG_SEEDS)} path seeds; "
           f"grid and proxy legs at {REAL_VOL * 100:.1f}% vol; means arithmetic, net of fees")
     print("  CE gain: best constant's CE minus the nominal historical bond's; glide: optimized glide's")
@@ -1099,13 +1063,13 @@ def run_real_leg(args):
     print("  equity's mean z in the leg's worst 2% of years; both10: share of the leg's worst-decile")
     print("  years that are also equity's worst decile (0.10 = independent)")
     print("=" * 100)
-    for name, savings, contrib in REAL_FUNDINGS:
-        fund_args = _real_leg_args(args, savings, contrib)
-        tasks = [(None, fund_args)] + [(seed, fund_args) for seed in LEG_SEEDS]
+    for rate in REAL_RATES:
+        rate_args = _real_leg_args(args, rate)
+        tasks = [(None, rate_args)] + [(seed, rate_args) for seed in LEG_SEEDS]
         with ProcessPoolExecutor(max_workers=min(len(tasks), 10)) as pool:
             historical, *per_seed = pool.map(_real_leg_task, tasks)
         base_ce = historical[HISTORICAL_BOND]["flat_ce"]
-        print(f"\n  {name}: historical nominal bond CE ${base_ce:,.0f}")
+        print(f"\n  {rate * 100:g}% withdrawal: historical nominal bond CE ${base_ce:,.0f}")
         print(f"  {'leg':<{LABEL_WIDTH}} {'best const (range)':>18} {'CE gain':>9} {'glide':>7} {'VR10':>6} "
               f"{'corr':>6} {'corr10':>6} {'eq|tail':>7} {'both10':>7}")
         for label, row in historical.items():
@@ -1123,7 +1087,7 @@ SECTIONS = {
     "vr": run_variance_ratios,
     "bond-decomp": run_bond_decomposition,
     "regret": run_regret,
-    "funding": run_funding,
+    "withdrawal": run_withdrawal,
     "real-leg": run_real_leg,
     "sleeve-blend": run_sleeve_blend,
     "era-seq": run_era_sequencing,
@@ -1140,14 +1104,15 @@ def main(argv=None):
     )
     ap.add_argument("--sections", nargs="*", choices=list(SECTIONS), default=list(SECTIONS),
                     help="which sections to run")
-    # Funded constant-withdrawal decumulation by default (the paper's setting).
-    ap.add_argument("--accum", type=int, default=0)
-    ap.add_argument("--retire", type=int, default=30)
-    ap.add_argument("--flex", type=float, default=0.0)
-    ap.add_argument("--savings", type=float, default=1_000_000.0)
-    ap.add_argument("--contrib", type=float, default=0.0)
-    ap.add_argument("--guaranteed-income", type=float, default=20_000.0)
-    ap.add_argument("--target-income", type=float, default=60_000.0)
+    ap.add_argument("--accum", type=int, default=RETIREMENT_ONLY["accum_years"])
+    ap.add_argument("--retire", type=int, default=RETIREMENT_ONLY["retire_years"])
+    ap.add_argument("--withdrawal-rate", type=float, default=0.04)
+    ap.add_argument("--floor", type=float, default=0.0)
+    ap.add_argument("--ceiling", type=float, default=0.0)
+    ap.add_argument("--savings", type=float, default=RETIREMENT_ONLY["current_savings"])
+    ap.add_argument("--contrib", type=float, default=RETIREMENT_ONLY["annual_contribution"])
+    ap.add_argument("--guaranteed-income", type=float,
+                    default=RETIREMENT_ONLY["guaranteed_income"])
     ap.add_argument("--gamma", type=float, default=4.0)
     ap.add_argument("--interval", type=int, default=5)
     ap.add_argument("--block-years", type=int, default=10)
@@ -1155,7 +1120,7 @@ def main(argv=None):
                     help="bills-block: real bill mean return %% (default 0.75)")
     ap.add_argument("--bills-vol", type=float, default=2.0,
                     help="bills-block: real bill vol %% (default 2.0)")
-    ap.add_argument("--paths", type=int, default=6_000)
+    ap.add_argument("--paths", type=int, default=20_000)
     ap.add_argument("--passes", type=int, default=10)
     ap.add_argument("--quick", action="store_true",
                     help="lower fidelity (fewer paths/passes, 10y steps) for a fast look")

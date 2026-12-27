@@ -6,45 +6,41 @@
 import type { GlidePathInput, GlidePathResult } from "./types";
 
 // Simplicity rule: recommend the constant weight unless the glide beats it by more than 1% on
-// CE income or by more than 1 point on full-path shortfall. A bequest weight enters the
+// CE income or by more than 1 point on shortfall. A bequest weight enters the
 // objective that picks both allocations, but the gate compares spending CE only: welfare CE
 // inverts u near the CRRA bound for well-funded plans, where tiny utility gaps (and Monte Carlo
 // noise) become large CE gaps.
-// Calibration (methodology §1.5, §2e, §3d): the glide's out-of-sample CE edge is typically
-// ≤ ~1% (0.9% at the default 30-year horizon, §2e), and Monte Carlo noise ~0.3%. A 72-case input grid (both return modes, savings
-// $100k–$800k, target $50k/$75k, flex 0/0.5/1, γ 3/6, two seeds each, 2026-11) gave a largest
-// glide edge of 1.7% and seed-to-seed swings of up to 2.3%; every CE threshold ≥ 2% gave the
-// same seed-stable picks, and the constant never added more than 0.3pp full-path shortfall.
-// The gate was lowered from 3% to 1% (2026-11-17) so the glide is shown when it clearly beats
-// its usual edge. Cases with an edge of 1–1.7% now get the glide, and with seed swings above
-// 1% those picks can change with the seed.
+// Calibration (methodology §1.5, 2026-12): a 96-plan grid (both return modes; withdrawal 3%, 3.5%,
+// 4%, 5%; limits 0/0, -15/+20, -90/+200; γ 3/6; guaranteed income $20k/$40k; two seeds each).
+// With historical sequences the glide's edge was at most 0.5%, so the constant always wins; under
+// iid with fixed withdrawals the edge was 0.3-5.2% (median 1.5%). CE moved by up to 1.2% between
+// seeds, the edge by up to 0.25 points, and 2 of the 96 picks changed with the seed.
 export const SIMPLICITY_CE_THRESHOLD = 0.01;
 export const SIMPLICITY_SHORTFALL_THRESHOLD = 0.01;
-export const DRAWDOWN_RISK_HIGHLIGHT_THRESHOLD = 0.15;
-export const FULLPATH_RISK_HIGHLIGHT_THRESHOLD = 0.3;
-export const LOW_DRAWDOWN_SHORTFALL_THRESHOLD = 0.05;
+/** Shortfall at or above this is flagged, and no allocation is shown as preferred. */
+export const SHORTFALL_HIGHLIGHT_THRESHOLD = 0.15;
 
 /** Guaranteed income below this (real $/yr) leaves consumption free to hit the numerical floor. */
 const DEGENERATE_CE_FLOOR = 1000;
 
 /**
- * A CE income this far below the target is the FLOOR=1 / CRRA artifact (the certainty-equivalent
+ * A CE income this far below the median income is the FLOOR=1 / CRRA artifact (the certainty-equivalent
  * collapses toward zero when consumption hits the floor in a meaningful share of paths), not a
  * real planning figure. We use it to suppress percentage comparisons against a degenerate
  * denominator; the shortfall rate is the pass/fail signal.
  *
  * The artifact needs guaranteed income near zero. With a real guaranteed income, consumption
- * never falls below it (bridge years included), so a low CE is a real figure for a plan that
- * mostly lives on that income. The web app requires at least $10,000, so this guards direct
+ * counts for at least that much (before it starts, for at least that or $10,000, whichever is
+ * lower), so a low CE is a real figure for a plan that mostly lives on that income. The web app requires at least $10,000, so this guards direct
  * engine callers.
  */
 export function ceIsDegenerate(
-  income: number,
-  targetIncome: number,
+  ceIncome: number,
+  medianIncome: number,
   guaranteedIncome: number,
 ): boolean {
   if (guaranteedIncome >= DEGENERATE_CE_FLOOR) return false;
-  return income < Math.max(DEGENERATE_CE_FLOOR, 0.05 * targetIncome);
+  return ceIncome < Math.max(DEGENERATE_CE_FLOOR, 0.05 * medianIncome);
 }
 
 export interface Recommendation {
@@ -61,8 +57,9 @@ export interface Recommendation {
  * allocation that avoids the near-zero-income tail.
  */
 export function pickRecommendation(input: GlidePathInput, result: GlidePathResult): Recommendation {
-  const glideBad = ceIsDegenerate(result.ceIncome, input.targetIncome, input.guaranteedIncome);
-  const flatBad = ceIsDegenerate(result.flatCeIncome, input.targetIncome, input.guaranteedIncome);
+  const { guaranteedIncome } = input;
+  const glideBad = ceIsDegenerate(result.ceIncome, result.medianIncome, guaranteedIncome);
+  const flatBad = ceIsDegenerate(result.flatCeIncome, result.flatMedianIncome, guaranteedIncome);
   if (glideBad && flatBad) {
     return { preferConstant: false, inconclusive: true, glideBad, flatBad };
   }

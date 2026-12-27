@@ -1,5 +1,6 @@
+import { FIELD_CONSTRAINTS as WITHDRAWAL_CONSTRAINTS } from "@/utils/withdrawal-strategies/validation";
 import { MAX_OPT_PATHS } from "./engine";
-import { DEFAULTS, isFieldUsed } from "./presets";
+import { DEFAULTS, MIN_GUARANTEED_INCOME, isBorrowCostUsed } from "./presets";
 import type { GlidePathErrors, GlidePathInput, GlidePathInputKey } from "./types";
 
 interface Constraint {
@@ -25,21 +26,19 @@ export const FIELD_CONSTRAINTS: Record<GlidePathInputKey, Constraint> = {
     step: 10000,
     label: "Annual contribution",
   },
-  targetIncome: {
-    min: 1,
-    max: 100_000_000,
-    step: 10000,
-    label: "Target income",
-  },
   guaranteedIncome: {
-    min: 10000,
+    min: MIN_GUARANTEED_INCOME,
     max: 100_000_000,
     step: 10000,
     label: "Guaranteed income",
   },
   guaranteedStartAge: { min: 30, max: 110, step: 1, label: "Guaranteed income start age" },
-  flexibility: { min: 0, max: 1, step: 0.05, label: "Spending flexibility" },
-  withdrawalRate: { min: 1, max: 10, step: 0.1, label: "Withdrawal rate" },
+  // Below 3% the portfolio almost never runs out, every allocation pays about the same income
+  // and the optimum is noise (methodology §2f).
+  withdrawalRate: { min: 3, max: 10, step: 0.1, label: "Withdrawal rate" },
+  // The withdrawal-strategies tool's floor-and-ceiling rule, with the same limits.
+  floorPct: { ...WITHDRAWAL_CONSTRAINTS.floorPct, label: "Maximum spending cut" },
+  ceilingPct: { ...WITHDRAWAL_CONSTRAINTS.ceilingPct, label: "Maximum spending raise" },
   gamma: {
     min: 0.5,
     max: 15,
@@ -72,13 +71,9 @@ const KEYS = Object.keys(DEFAULTS) as GlidePathInputKey[];
 export function validateGlidePathInput(input: GlidePathInput): GlidePathErrors {
   const errors: GlidePathErrors = {};
 
-  // The form hides these when they cannot matter, so a bad value there must not block the result.
-  const hidden = new Set<GlidePathInputKey>(
-    (["withdrawalRate", "borrowCost"] as const).filter((key) => !isFieldUsed(key, input)),
-  );
-
   for (const key of KEYS) {
-    if (hidden.has(key)) continue;
+    // The form hides the borrow cost when it cannot matter; a bad value must not block the result.
+    if (key === "borrowCost" && !isBorrowCostUsed(input)) continue;
     const value = input[key];
     const { min, max, label } = FIELD_CONSTRAINTS[key];
     if (typeof value !== "number" || Number.isNaN(value)) {
@@ -133,19 +128,14 @@ export function validateGlidePathInput(input: GlidePathInput): GlidePathErrors {
     errors.retirementMaxEquityPct = "Must not exceed max equity.";
   }
 
-  // With no spending flexibility and no bequest motive, guaranteed income covering the target
-  // leaves every allocation tied, so there is no meaningful optimizer answer. A bridge does not
-  // help: bridge years are scored at no less than the guaranteed amount (engine.ts).
+  // Nothing saved means nothing to withdraw: every allocation gives the guaranteed income alone.
   if (
-    !errors.flexibility &&
-    !errors.targetIncome &&
-    !errors.guaranteedIncome &&
-    input.flexibility === 0 &&
-    input.bequestWeight === 0 &&
-    input.targetIncome <= input.guaranteedIncome
+    !errors.startSavings &&
+    !errors.annualContribution &&
+    input.startSavings === 0 &&
+    input.annualContribution === 0
   ) {
-    errors.targetIncome =
-      "Target income must exceed guaranteed income when flexibility is 0; raise the target or set flexibility > 0.";
+    errors.annualContribution = "Enter current savings or annual savings above $0.";
   }
 
   return errors;
