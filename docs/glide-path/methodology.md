@@ -199,9 +199,9 @@ Three independent sets of simulated paths keep the comparison honest: the glide 
 The 1% gate was checked on 96 plans: iid (both VR(10)s at 1) and forward-block; withdrawal rates of 3%, 3.5%, 4% and 5%; limits 0/0, 15/20 and 90/200; γ 3 and 6; guaranteed income $20k and $40k; two seeds each. In all of them guaranteed income starts at retirement.
 
 - **Historical sequences:** the glide's edge was at most 0.5%, so the constant weight was recommended every time.
-- **iid, fixed withdrawals:** the edge was 0.3–5.2% (median 1.5%), so the glide usually wins. With 15/20 limits the median edge was 0.2% (at most 3.8%), and with 90/200 at most 0.2%.
-- **Noise:** changing the seed moved a plan's CE by up to 1.2%, but the glide's edge by at most 0.32 points, because both allocations share the same paths. 2 of the 96 picks changed with the seed.
-- **Simulated defaults (VR(10) 0.9 / 1.5):** the same 48 plans gave an edge of 0.2–4.0% with fixed withdrawals (median 0.9%), up to 3.0% with 15/20 limits (median 0.1%) and none with 90/200. The glide is still recommended in 24 of the 32 fixed-withdrawal runs, often on shortfall. 2 of the 48 picks changed with the seed.
+- **iid, fixed withdrawals:** the edge was 0.3–5.2% (median 1.5%), so the glide usually wins. With 15/20 limits the median edge was 0.2% (at most 3.9%), and with 90/200 at most 0.1%.
+- **Noise:** changing the seed moved a plan's CE by up to 1.2%, but the glide's edge by at most 0.42 points, because both allocations share the same paths. 2 of the 96 picks changed with the seed.
+- **Simulated defaults (VR(10) 0.9 / 1.5):** the same 48 plans gave an edge of 0.2–4.1% with fixed withdrawals (median 0.9%), up to 3.1% with 15/20 limits (median 0.0%) and none with 90/200. The glide is still recommended in 23 of the 32 fixed-withdrawal runs, often on shortfall. Seeds moved the edge by up to 0.6 points and changed 1 of the 48 picks.
 - **Long bridges are an exception.** A few paths that run out before guaranteed income starts then carry much of the score, so the glide can win under historical sequences too, with more noise. Saving $50k a year, retiring at 55 and receiving $40k from 70, its edge was 1.6–3.3% across four seeds.
 
 The Python CLI has no simplicity rule; it flags the constant weight when its CE beats the glide's by more than 5%. Both always report the raw optimized glide.
@@ -381,19 +381,19 @@ The app's simulated model for the default household (5-year steps, 20,000 optimi
 
 | VR(10) stocks / bonds | Path from 65 | Best constant | CE income | Glide's edge | Shortfall |
 | --- | --- | --- | --- | --- | --- |
-| 1 / 1 (iid) | 35/40/50/70/85/100 | 90% | $52,295 | +$2,489 (5.0%) | 11.8% |
-| 0.9 / 1 | 35/45/55/75/90/100 | 95% | $52,998 | +$2,232 (4.4%) | 10.6% |
-| 1 / 1.5 | 45/50/60/80/95/100 | 95% | $51,662 | +$1,898 (3.8%) | 12.5% |
-| **0.9 / 1.5 (app default)** | 45/55/65/85/100/100 | 100% | $52,409 | +$1,647 (3.2%) | 11.1% |
-| 0.91 / 2.66 (history's) | 60/75/85/100/100/100 | 100% | $51,557 | +$900 (1.8%) | 11.8% |
-| 0.7 / 1.5 | 55/65/80/95/100/100 | 100% | $54,116 | +$1,054 (2.0%) | 8.2% |
-| 1.3 / 1.5 | 35/45/55/70/85/95 | 80–85% | $49,763 | +$2,305 (4.9%) | 15.7% |
+| 1 / 1 (iid) | 35/40/55/65/85/100 | 90–95% | $52,408 | +$2,552 (5.1%) | 12.2% |
+| 0.9 / 1 | 35/45/55/70/95/100 | 95–100% | $53,115 | +$2,289 (4.5%) | 10.8% |
+| 1 / 1.5 | 40/50/65/80/100/100 | 95% | $51,751 | +$1,932 (3.9%) | 12.9% |
+| **0.9 / 1.5 (app default)** | 45/55/65/85/95/100 | 100% | $52,519 | +$1,688 (3.3%) | 11.5% |
+| 0.91 / 2.66 (history's) | 60/75/85/100/100/100 | 100% | $51,635 | +$913 (1.8%) | 11.9% |
+| 0.7 / 1.5 | 50/65/80/95/100/100 | 100% | $54,248 | +$1,068 (2.0%) | 8.6% |
+| 1.3 / 1.5 | 35/45/55/70/90/95 | 80–85% | $49,848 | +$2,347 (4.9%) | 16.1% |
 | forward-block, for comparison | 75/90/100/100/100/100 | 100% | $51,159 | +$109 (0.2%) | 10.7% |
 
 - **Bond persistence shrinks the drop at 65.** It makes long bond losses likelier, so bonds protect a retiree less. It costs only about 1% of CE: the persistence is mild, and the path holds more stocks in response.
 - **Stock mean reversion raises income as well as equity.** While saving, it narrows the range of balances at retirement, which raises CE. In retirement, it makes early losses easier to recover from, which lowers shortfall and raises CE further. Persistent stock returns do the opposite.
-- **History's ratios alone do not reproduce forward-block.** They close about two-thirds of the gap to it in equity at 65 and in the glide's edge. The rest is likely what a normal AR(1) leaves out: bad years that stocks and bonds share, and extreme years (§3b). Memory longer than an AR(1)'s may also play a part; this note does not test it.
-- **The other levers work as in §2d and §2f.** At the app's defaults, equity at 65 is 35% for a 3% withdrawal and 70% for 5%, with shortfalls of 0.8% and 35%; 15/20 limits lift it to 70% and cut shortfall to 4.3%. Before retirement, γ of 6 or more lowers equity for the default household (90% in the last five working years at 6, 75% at 8), and so do strongly persistent stocks (80% at a stock VR(10) of 2).
+- **History's ratios alone do not reproduce forward-block.** They close 60–70% of the gap to it in equity at 65 and in the glide's edge. The rest is likely what a normal AR(1) leaves out: bad years that stocks and bonds share, and extreme years (§3b). Memory longer than an AR(1)'s may also play a part; this note does not test it.
+- **The other levers work as in §2d and §2f.** At the app's defaults, equity at 65 is 35–40% for a 3% withdrawal and 65–70% for 5%, with shortfalls of 0.7% and 35%; 15/20 limits lift it to 70–75% and cut shortfall to 4.3%. Before retirement, γ of 6 or more lowers equity for the default household (90% in the last five working years at 6, 75% at 8), and so do strongly persistent stocks (80% at a stock VR(10) of 2).
 
 ---
 

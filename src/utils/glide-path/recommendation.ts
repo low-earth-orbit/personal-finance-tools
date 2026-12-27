@@ -14,9 +14,9 @@ import type { GlidePathInput, GlidePathResult } from "./types";
 // sequences; withdrawal 3%, 3.5%, 4%, 5%; limits 0/0, -15/+20, -90/+200; γ 3/6; guaranteed income
 // $20k/$40k; two seeds each). With historical sequences the glide's edge was at most 0.5%, so the
 // constant always wins; under independent years with fixed withdrawals the edge was 0.3-5.2%
-// (median 1.5%). CE moved by up to 1.2% between seeds, the edge by up to 0.32 points, and 2 of the
+// (median 1.5%). CE moved by up to 1.2% between seeds, the edge by up to 0.42 points, and 2 of the
 // 96 picks changed with the seed. The simulated defaults (VR(10) 0.9 / 1.5) behave much the same:
-// edge 0.2-4.0% (median 0.9%), the glide picked in 24 of 32 fixed-withdrawal runs.
+// edge 0.2-4.1% (median 0.9%), the glide picked in 23 of 32 fixed-withdrawal runs.
 export const SIMPLICITY_CE_THRESHOLD = 0.01;
 export const SIMPLICITY_SHORTFALL_THRESHOLD = 0.01;
 /** Shortfall at or above this is flagged, and no allocation is shown as preferred. */

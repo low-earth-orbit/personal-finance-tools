@@ -106,7 +106,7 @@ export default function Methodology() {
               so it cannot cause a shortfall. In the default plan it takes a higher risk aversion,
               or stocks whose losses persist, to lower equity clearly before 65: to about 90% in the
               last working years at a γ of 6, 75% at 8, and 80% at a stock VR(10) of 2. Saving much
-              more, or retiring before your guaranteed income starts, can bring it to about 90%.
+              more, or retiring before your guaranteed income starts, can bring it to 85–90%.
             </Point>
             <Point heading="About 100% equity in retirement is a scenario, not the default.">
               It leans on pre-1990 history, markets that survived, and long nominal bonds as the
