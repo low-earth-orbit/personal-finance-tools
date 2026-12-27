@@ -19,7 +19,7 @@ from typing import Callable, Sequence
 import numpy as np
 
 from analysis.shared.cma import CMA_CURVE
-from analysis.shared.returns import arithmetic_to_geometric, geometric_to_arithmetic
+from analysis.shared.returns import geometric_to_arithmetic
 
 RETURN_MODES = ("iid-mc", "historical-iid", "historical-block", "forward-block")
 BLOCK_MODES = ("historical-block", "forward-block")  # modes that preserve sequencing
@@ -100,11 +100,6 @@ class IidMarket:
             return means + vols * sample[year]
         return means[:, None] + vols[:, None] * sample[year][None, :]
 
-    def geometric_returns(self, weights):
-        """Median-path (compound) annual return for each weight."""
-        means, vols = self.alloc(weights)
-        return arithmetic_to_geometric(means, vols)
-
 
 class HistoricalMarket:
     """Paired real stock/bond years from a ``ReturnHistory``, sampled iid or in blocks.
@@ -164,11 +159,6 @@ class HistoricalMarket:
     def mean_returns(self, weights):
         """Arithmetic mean annual return of the mix over the history rows."""
         return self._mix(weights, self.history.equity.mean(), self.history.fixed_income.mean())
-
-    def geometric_returns(self, weights):
-        """Median-path (compound) annual return of the mix over the history rows."""
-        mixed = self._mix(weights, self.history.equity, self.history.fixed_income)
-        return np.expm1(np.mean(np.log1p(np.clip(mixed, -0.999999, np.inf)), axis=-1))
 
 
 # ── history loading + market construction ─────────────────────────────────────

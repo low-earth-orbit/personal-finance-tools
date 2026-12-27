@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULTS, DEFAULT_ALLOC_CURVE } from "./presets";
-import { buildEquityGrid, describeShape, recommendGlidePath, tieMiddleArgmax } from "./engine";
+import { DEFAULTS, DEFAULT_ALLOC_CURVE, type AllocAnchor } from "./presets";
+import {
+  buildEquityGrid,
+  crraUtility,
+  describeShape,
+  recommendGlidePath,
+  tieMiddleArgmax,
+} from "./engine";
 import type { GlidePathInput } from "./types";
+import { floorCeilingWithdrawal } from "@/utils/withdrawal-strategies/engine";
 
 // Fast settings for tests: few paths; the default glide-step interval is 5 years.
 const base = (overrides: Partial<GlidePathInput> = {}): GlidePathInput => ({
@@ -49,46 +56,28 @@ describe("recommendGlidePath", () => {
     expect(r.ceIncome).toBeGreaterThan(0);
     expect(r.depletion).toBeGreaterThanOrEqual(0);
     expect(r.depletion).toBeLessThanOrEqual(1);
-    expect(r.drawdownDepletion).toBeGreaterThanOrEqual(0);
-    expect(r.drawdownDepletion).toBeLessThanOrEqual(1);
-    expect(r.expectedRetirementBalance).toBeGreaterThan(0);
     expect(r.flatDepletion).toBeGreaterThanOrEqual(0);
     expect(r.flatDepletion).toBeLessThanOrEqual(1);
-    expect(r.flatDrawdownDepletion).toBeGreaterThanOrEqual(0);
-    expect(r.flatDrawdownDepletion).toBeLessThanOrEqual(1);
+    expect(r.medianRetirementBalance).toBeGreaterThan(0);
+    expect(r.flatMedianRetirementBalance).toBeGreaterThan(0);
+    expect(r.badCaseIncome).toBeGreaterThan(DEFAULTS.guaranteedIncome);
+    expect(r.medianIncome).toBeGreaterThan(r.badCaseIncome);
+    expect(r.flatMedianIncome).toBeGreaterThan(r.flatBadCaseIncome);
   });
 
-  it("reports the expected balance and year-1 draw of each allocation", () => {
-    const r = recommendGlidePath(base());
-    expect(r.flatExpectedRetirementBalance).toBeGreaterThan(0);
-    // Constant-dollar spending: both allocations draw the same gap from different balances.
-    expect(r.flatInitialTargetDraw).toBe(r.initialTargetDraw);
-    expect(r.flatFundingRatio).toBeCloseTo(
-      r.flatInitialTargetDraw / r.flatExpectedRetirementBalance,
-      3,
+  it("withdraws a share of the balance at retirement, so shortfall ignores the amount saved", () => {
+    // Every plan scales with its savings: none is over- or under-funded. One constant weight in
+    // both runs (max equity 5% leaves 0% and 5%) keeps the comparison to the spending rule.
+    const plan = { maxEquityPct: 5, withdrawalRate: 5 };
+    const small = recommendGlidePath(base({ ...plan, annualContribution: 1000 }));
+    const large = recommendGlidePath(base({ ...plan, annualContribution: 100000 }));
+    expect(small.flatEquityPct).toBe(large.flatEquityPct);
+    expect(small.flatDepletion).toBeGreaterThan(0);
+    expect(large.flatDepletion).toBe(small.flatDepletion);
+    expect(large.flatMedianRetirementBalance / small.flatMedianRetirementBalance).toBeCloseTo(
+      100,
+      1,
     );
-    // An over-funded plan ties everywhere, so the glide is the constant weight itself and
-    // reaches the same balance.
-    const flat = recommendGlidePath(base({ startSavings: 5_000_000 }));
-    expect(new Set(flat.equityByYear)).toEqual(new Set([flat.flatEquityPct / 100]));
-    expect(flat.flatExpectedRetirementBalance).toBe(flat.expectedRetirementBalance);
-    expect(flat.flatFundingRatio).toBe(flat.fundingRatio);
-  });
-
-  it("reports no shortfall when guaranteed income already covers the target", () => {
-    // Guaranteed income fully funds the target, so the portfolio never has a gap to fund — there is no
-    // income shortfall even with no savings. Regression: depletion used to count a zero balance
-    // as failure, reporting 100% "shortfall" for a fully-funded plan.
-    const r = recommendGlidePath(
-      base({
-        guaranteedIncome: 60000,
-        targetIncome: 60000,
-        startSavings: 0,
-        annualContribution: 0,
-      }),
-    );
-    expect(r.depletion).toBe(0);
-    expect(r.drawdownDepletion).toBe(0);
   });
 
   it("reports a best constant allocation the glide path barely beats", () => {
@@ -147,18 +136,18 @@ describe("recommendGlidePath", () => {
         guaranteedIncome: 25000,
       }),
     );
-    expect(r.params.accumYears).toBe(20);
+    expect(r.params.accumYears).toBe(30);
     expect(r.params.retireYears).toBe(40);
     expect(r.params.guaranteed).toBeCloseTo(25000, 0);
     expect(r.params.guaranteedDelay).toBe(0);
-    expect(r.initialTargetDraw).toBeCloseTo(DEFAULTS.targetIncome - 25000, 0);
   });
 
-  it("funds the whole target from the portfolio during a guaranteed-income bridge", () => {
+  it("lowers income during a guaranteed-income bridge", () => {
     const noBridge = recommendGlidePath(base({ retirementAge: 60, guaranteedStartAge: 60 }));
     const bridge = recommendGlidePath(base({ retirementAge: 60, guaranteedStartAge: 65 }));
     expect(bridge.params.guaranteedDelay).toBe(5);
-    expect(bridge.initialTargetDraw).toBeCloseTo(DEFAULTS.targetIncome, 0);
+    // The withdrawal does not grow to fill the bridge.
+    expect(bridge.medianIncome).toBeLessThan(noBridge.medianIncome);
     expect(bridge.ceIncome).toBeLessThan(noBridge.ceIncome);
   });
 
@@ -174,22 +163,6 @@ describe("recommendGlidePath", () => {
     expect(r.params.bequestWeight).toBe(0.5);
     expect(r.welfareCe).not.toBeNull();
     expect(r.welfareCe!).toBeGreaterThan(r.ceIncome);
-    expect(r.overFunded).toBe(false);
-  });
-
-  it("flags an over-funded plan and breaks the flat tie at the middle, not 0%", () => {
-    const r = recommendGlidePath(base({ startSavings: 5_000_000 }));
-    expect(r.overFunded).toBe(true);
-    expect(r.flatEquityPct).toBeGreaterThan(0);
-    expect(r.flatCeIncome).toBeCloseTo(DEFAULTS.targetIncome, -2);
-    // A bequest weight gives the surplus a use, so the plan is no longer a tie.
-    expect(
-      recommendGlidePath(base({ startSavings: 5_000_000, bequestWeight: 0.25 })).overFunded,
-    ).toBe(false);
-  });
-
-  it("does not flag the default plan as over-funded", () => {
-    expect(recommendGlidePath(base({ startSavings: 0 })).overFunded).toBe(false);
   });
 
   it("uses the guaranteed income amount directly", () => {
@@ -198,22 +171,8 @@ describe("recommendGlidePath", () => {
   });
 
   it("lowers recommended equity as risk aversion rises", () => {
-    // Test the monotonicity property with the parametric iid-mc mode (deterministic at
-    // low path counts); forward-block adds bootstrap noise that can flip the ordering at
-    // numPaths=200. Use semi-flexible spending: at flexibility 0 consumption is ~two-valued
-    // (target or floor), so every γ ranks allocations by shortfall years and γ is ~inert.
-    const cautious = recommendGlidePath(
-      base({ gamma: 8, maxEquityPct: 100, flexibility: 0.5 }),
-      undefined,
-      0,
-      "iid-mc",
-    );
-    const aggressive = recommendGlidePath(
-      base({ gamma: 1, maxEquityPct: 100, flexibility: 0.5 }),
-      undefined,
-      0,
-      "iid-mc",
-    );
+    const cautious = recommendGlidePath(base({ gamma: 8 }));
+    const aggressive = recommendGlidePath(base({ gamma: 1 }));
     const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
     expect(avg(cautious.equityByYear)).toBeLessThan(avg(aggressive.equityByYear));
   });
@@ -272,20 +231,20 @@ describe("recommendGlidePath (forward-block)", () => {
     expect(block.ceIncome).not.toBe(iid.ceIncome);
     expect(block.equityByYear).toHaveLength(iid.equityByYear.length);
     expect(block.ceIncome).toBeGreaterThan(DEFAULTS.guaranteedIncome);
-    expect(block.ceIncome).toBeLessThanOrEqual(DEFAULTS.targetIncome);
+    expect(block.ceIncome).toBeLessThan(block.medianIncome);
     for (const w of block.equityByYear) {
       expect(w).toBeGreaterThanOrEqual(0);
       expect(w).toBeLessThanOrEqual(1);
     }
   });
 
-  it("projects the median balance from the bundled history, not the curve", () => {
-    // Same constant weight in both modes; the deterministic balance differs only by the
-    // return source (curve geometric mean vs the bundle's realized geometric mean).
-    const block = run({ flexibility: 1 });
-    const iid = recommendGlidePath(base({ flexibility: 1 }));
-    expect(block.expectedRetirementBalance).toBeGreaterThan(0);
-    expect(block.expectedRetirementBalance / iid.expectedRetirementBalance).toBeCloseTo(1, 1);
+  it("reaches about the same median balance as the curve the history is rescaled to", () => {
+    const plan = { maxEquityPct: 5, numPaths: 2000 };
+    const block = run(plan);
+    const iid = recommendGlidePath(base(plan));
+    const ratio = block.flatMedianRetirementBalance / iid.flatMedianRetirementBalance;
+    expect(ratio).toBeGreaterThan(0.8);
+    expect(ratio).toBeLessThan(1.25);
   });
 
   it("borrows at the real borrowing cost above 100% equity", () => {
@@ -295,16 +254,82 @@ describe("recommendGlidePath (forward-block)", () => {
   });
 });
 
-describe("constant-dollar utility shortcut", () => {
-  it("matches the general path for a negligible spending flexibility", () => {
-    // flexibility 0 reads a fully funded year's utility from a precomputed table; any
-    // flexibility > 0 computes it per path-year. A 1e-12 flexibility is the same plan.
+describe("spending rule", () => {
+  /** A curve with one certain return at every weight, so each path is the same known schedule. */
+  const certain = (nominalPct: number): AllocAnchor[] => [
+    [0, nominalPct, 0],
+    [1, nominalPct, 0],
+  ];
+
+  it.each([
+    ["the first year's amount every year", 0, 0, 0],
+    ["a cut that stops at the floor", 0, 15, 20],
+    ["a raise that stops at the ceiling", 16, 15, 20],
+    ["the current balance within wide limits", 0, 90, 200],
+  ])("follows the withdrawal-strategies floor and ceiling: %s", (_name, returnPct, cut, raise) => {
+    const plan = base({ withdrawalRate: 6, floorPct: cut, ceilingPct: raise, startAge: 45 });
+    const result = recommendGlidePath(plan, certain(returnPct));
+
+    const r = (1 + returnPct / 100) / (1 + plan.inflation / 100) - 1;
+    let balance = 0;
+    for (let year = 0; year < 20; year++) {
+      balance = balance * (1 + r) + plan.annualContribution * (1 + r / 2);
+    }
+    // Reported figures are rounded to the dollar.
+    expect(result.medianRetirementBalance).toBeCloseTo(balance, 0);
+    const first = 0.06 * balance;
+    let total = 0;
+    let short = false;
+    for (let year = 0; year < 30; year++) {
+      const planned = floorCeilingWithdrawal(balance, first, 0.06, cut / 100, raise / 100);
+      const paid = Math.min(planned, (balance * (1 + r)) / (1 + r / 2));
+      if (paid < planned) short = true;
+      balance = Math.max(balance * (1 + r) - paid * (1 + r / 2), 0);
+      total += plan.guaranteedIncome + paid;
+    }
+    expect(result.medianIncome).toBeCloseTo(total / 30, 0);
+    expect(result.badCaseIncome).toBeCloseTo(total / 30, 0);
+    expect(result.medianBequest).toBeCloseTo(balance, 0);
+    expect(result.depletion).toBe(short ? 1 : 0);
+  });
+
+  it("counts a portfolio wiped out before retirement as a shortfall", () => {
+    const plan = base({ startSavings: 100_000, annualContribution: 0 });
+    const result = recommendGlidePath(plan, certain(-100));
+    expect(result.medianRetirementBalance).toBe(0);
+    expect(result.medianIncome).toBe(plan.guaranteedIncome);
+    expect(result.depletion).toBe(1);
+  });
+
+  it("gives constant dollars the same result as negligible limits", () => {
+    // Limits of 0 read a paid year's utility once per path; any other limits compute it per
+    // path-year. A 1e-10% raise is the same plan.
     const exact = recommendGlidePath(base());
-    const general = recommendGlidePath(base({ flexibility: 1e-12 }));
+    const general = recommendGlidePath(base({ ceilingPct: 1e-10 }));
     expect(general.equityByYear).toEqual(exact.equityByYear);
-    expect(general.ceIncome).toBe(exact.ceIncome);
+    expect(general.ceIncome).toBeCloseTo(exact.ceIncome, 4);
     expect(general.flatEquityPct).toBe(exact.flatEquityPct);
     expect(general.depletion).toBe(exact.depletion);
+  });
+
+  it("trades a lower shortfall for the cuts the user allows", () => {
+    const fixed = recommendGlidePath(base());
+    const flexible = recommendGlidePath(base({ floorPct: 30 }));
+    expect(flexible.flatDepletion).toBeLessThan(fixed.flatDepletion);
+  });
+});
+
+describe("crraUtility", () => {
+  it.each([2, 4, 8, 2.5])("matches c^(1-γ)/(1-γ) at γ = %s", (gamma) => {
+    const utility = crraUtility(gamma);
+    for (const c of [1, 20000, 61234.5]) {
+      const expected = Math.pow(c, 1 - gamma) / (1 - gamma);
+      expect(utility(c) / expected).toBeCloseTo(1, 12);
+    }
+  });
+
+  it("is the logarithm at γ = 1", () => {
+    expect(crraUtility(1)(50000)).toBe(Math.log(50000));
   });
 });
 
@@ -362,9 +387,9 @@ describe("tieMiddleArgmax", () => {
 });
 
 describe("hidden form fields", () => {
-  it("does not let an invalid unused withdrawal rate or borrow cost reach the engine", () => {
-    const clean = { ...DEFAULTS, flexibility: 0, maxEquityPct: 100, numPaths: 200 };
-    const dirty = { ...clean, withdrawalRate: Number.NaN, borrowCost: Number.NaN };
+  it("does not let an invalid unused borrow cost reach the engine", () => {
+    const clean = { ...DEFAULTS, maxEquityPct: 100, numPaths: 200 };
+    const dirty = { ...clean, borrowCost: Number.NaN };
     expect(recommendGlidePath(dirty)).toEqual(recommendGlidePath(clean));
   });
 });

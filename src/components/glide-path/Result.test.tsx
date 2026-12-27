@@ -10,7 +10,7 @@ type ResultOverrides = Partial<Omit<GlidePathResult, "params">> & {
 };
 function makeResult(o: ResultOverrides = {}): GlidePathResult {
   const params = {
-    accumYears: 30,
+    accumYears: 40,
     retireYears: 30,
     guaranteed: 20000,
     guaranteedDelay: 0,
@@ -21,6 +21,9 @@ function makeResult(o: ResultOverrides = {}): GlidePathResult {
     gamma: 3,
     interval: 5,
     returnMode: "forward-block" as const,
+    withdrawalRate: 4,
+    floorPct: 0,
+    ceilingPct: 0,
     ...o.params,
   };
   return {
@@ -28,21 +31,21 @@ function makeResult(o: ResultOverrides = {}): GlidePathResult {
       {
         step: 0,
         yearStart: 0,
-        yearEnd: 29,
-        ageStart: 35,
+        yearEnd: 39,
+        ageStart: 25,
         phase: "accum",
         equityPct: 80,
       },
       {
         step: 1,
-        yearStart: 30,
-        yearEnd: 59,
+        yearStart: 40,
+        yearEnd: 69,
         ageStart: 65,
         phase: "retire",
         equityPct: 50,
       },
     ],
-    equityByYear: Array.from({ length: 60 }, (_, i) => (i < 30 ? 0.8 : 0.5)),
+    equityByYear: Array.from({ length: 70 }, (_, i) => (i < 40 ? 0.8 : 0.5)),
     accumDir: "Falling",
     retireDir: "Rising",
     tentPct: 50,
@@ -51,21 +54,17 @@ function makeResult(o: ResultOverrides = {}): GlidePathResult {
     flatEquityPct: 60,
     flatCeIncome: 49000,
     depletion: 0.05,
-    drawdownDepletion: 0.05,
-    expectedRetirementBalance: 1200000,
-    initialTargetDraw: 48000,
-    fundingRatio: 0.04,
-    flatExpectedRetirementBalance: 1100000,
-    flatInitialTargetDraw: 48000,
-    flatFundingRatio: 0.0436,
-    flatDepletion: 0.06,
-    flatDrawdownDepletion: 0.04,
-    incomeCv: 0.2,
+    flatDepletion: 0.055,
+    medianIncome: 58000,
+    badCaseIncome: 36000,
+    flatMedianIncome: 57000,
+    flatBadCaseIncome: 35000,
+    medianRetirementBalance: 1200000,
+    flatMedianRetirementBalance: 1100000,
     welfareCe: null,
     flatWelfareCe: null,
     medianBequest: 750000,
     flatMedianBequest: 640000,
-    overFunded: false,
     ...o,
     params,
   };
@@ -103,35 +102,34 @@ describe("glide-path Result", () => {
     );
   });
 
-  it("shows the expected balance and year-1 draw of the preferred allocation", () => {
+  it("shows the balance and first withdrawal of the preferred allocation", () => {
     // Constant preferred: its own balance, not the glide path's.
     const { unmount } = renderResult(makeResult({ flatCeIncome: 49600 }));
-    expect(screen.getByText(/Expected retirement balance ≈ \$1,100,000/)).toHaveTextContent(
-      "Year-1 portfolio draw ≈ $48,000 (4.4% of the expected retirement balance)",
+    expect(screen.getByText(/Median balance at retirement ≈ \$1,100,000/)).toHaveTextContent(
+      "First-year withdrawal at 4% ≈ $44,000",
     );
     expect(screen.queryByText(/\$1,200,000/)).toBeNull();
     unmount();
 
     renderResult(makeResult({ ceIncome: 60000, flatCeIncome: 50000 }));
-    expect(screen.getByText(/Expected retirement balance ≈ \$1,200,000/)).toBeInTheDocument();
+    expect(screen.getByText(/Median balance at retirement ≈ \$1,200,000/)).toBeInTheDocument();
     expect(screen.queryByText(/\$1,100,000/)).toBeNull();
   });
 
-  it("shows each option's expected balance when neither is preferred", () => {
-    renderResult(makeResult({ drawdownDepletion: 0.25, flatDrawdownDepletion: 0.25 }));
+  it("shows each option's balance when neither is preferred", () => {
+    renderResult(makeResult({ depletion: 0.25, flatDepletion: 0.25 }));
 
     expect(screen.queryByText(/preferred allocation/i)).toBeNull();
-    expect(screen.getByText(/Expected retirement balance ≈ \$1,200,000/)).toBeInTheDocument();
-    expect(screen.getByText(/Expected retirement balance ≈ \$1,100,000/)).toBeInTheDocument();
+    expect(screen.getByText(/Median balance at retirement ≈ \$1,200,000/)).toBeInTheDocument();
+    expect(screen.getByText(/Median balance at retirement ≈ \$1,100,000/)).toBeInTheDocument();
   });
 
   it("shows one allocation when the optimized glide path is the constant weight", () => {
     const same = makeResult({
-      equityByYear: Array.from({ length: 60 }, () => 1),
+      equityByYear: Array.from({ length: 70 }, () => 1),
       flatEquityPct: 100,
       flatCeIncome: 50000,
       flatDepletion: 0.05,
-      flatDrawdownDepletion: 0.05,
     });
     const { unmount } = renderResult(same);
     expect(screen.getByText("Constant 100% equity")).toBeInTheDocument();
@@ -142,7 +140,7 @@ describe("glide-path Result", () => {
     unmount();
 
     // High shortfall shows the options without a preference: still only one card.
-    renderResult({ ...same, drawdownDepletion: 0.4, flatDrawdownDepletion: 0.4 });
+    renderResult({ ...same, depletion: 0.4, flatDepletion: 0.4 });
     expect(screen.queryByText(/preferred allocation/i)).toBeNull();
     expect(screen.queryByRole("heading", { name: "Optimized glide path" })).toBeNull();
     expect(screen.getAllByRole("heading", { name: "Constant 100% equity" })).toHaveLength(1);
@@ -161,10 +159,8 @@ describe("glide-path Result", () => {
       makeResult({
         ceIncome: 55000,
         flatCeIncome: 47000,
-        depletion: 0.12,
-        flatDepletion: 0.24,
-        drawdownDepletion: 0.08,
-        flatDrawdownDepletion: 0.18,
+        depletion: 0.08,
+        flatDepletion: 0.12,
       }),
     );
     expect(screen.getAllByText(/Optimized glide path/i)).not.toHaveLength(0);
@@ -172,9 +168,10 @@ describe("glide-path Result", () => {
     expect(screen.getByText("$55,000/yr")).toBeInTheDocument();
     expect(screen.getByText("$47,000/yr")).toBeInTheDocument();
     expect(screen.getByText("8.0%")).toBeInTheDocument();
-    expect(screen.getByText("18.0%")).toBeInTheDocument();
     expect(screen.getByText("12.0%")).toBeInTheDocument();
-    expect(screen.getByText("24.0%")).toBeInTheDocument();
+    for (const income of ["$58,000/yr", "$36,000/yr", "$57,000/yr", "$35,000/yr"]) {
+      expect(screen.getByText(income)).toBeInTheDocument();
+    }
   });
 
   it("matches slope badge icons to the actual glide-path shape", () => {
@@ -193,28 +190,11 @@ describe("glide-path Result", () => {
     ).toHaveLength(0);
   });
 
-  it("ignores a drawdown-only shortfall gap", () => {
+  it("prefers the glide when the constant adds more than 1 point of shortfall", () => {
     renderResult(
       makeResult({
         ceIncome: 60000,
         flatCeIncome: 59500,
-        drawdownDepletion: 0.05,
-        flatDrawdownDepletion: 0.054,
-        depletion: 0.1,
-        flatDepletion: 0.1,
-      }),
-    );
-    expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
-    expect(screen.getByText(/The model prefers the constant allocation/i)).toBeInTheDocument();
-  });
-
-  it("prefers the glide when the constant adds more than 1 point of full-path shortfall", () => {
-    renderResult(
-      makeResult({
-        ceIncome: 60000,
-        flatCeIncome: 59500,
-        drawdownDepletion: 0.05,
-        flatDrawdownDepletion: 0.05,
         depletion: 0.1,
         flatDepletion: 0.111,
       }),
@@ -223,13 +203,11 @@ describe("glide-path Result", () => {
     expect(screen.getByText(/The model prefers the glide path/i)).toBeInTheDocument();
   });
 
-  it("prefers the constant when full-path shortfall is within 1 point", () => {
+  it("prefers the constant when shortfall is within 1 point", () => {
     renderResult(
       makeResult({
         ceIncome: 60000,
         flatCeIncome: 59500,
-        drawdownDepletion: 0.05,
-        flatDrawdownDepletion: 0.05,
         depletion: 0.1,
         flatDepletion: 0.109,
       }),
@@ -243,8 +221,6 @@ describe("glide-path Result", () => {
       makeResult({
         ceIncome: 50000,
         flatCeIncome: 51000,
-        drawdownDepletion: 0.08,
-        flatDrawdownDepletion: 0.07,
         depletion: 0.12,
         flatDepletion: 0.1,
       }),
@@ -258,8 +234,6 @@ describe("glide-path Result", () => {
       makeResult({
         ceIncome: 60000,
         flatCeIncome: 50000,
-        drawdownDepletion: 0.05,
-        flatDrawdownDepletion: 0.11,
         depletion: 0.1,
         flatDepletion: 0.16,
       }),
@@ -272,119 +246,75 @@ describe("glide-path Result", () => {
     ).toBeInTheDocument();
   });
 
-  it("notes slack below 5% drawdown shortfall", () => {
-    renderResult(
-      makeResult({
-        ceIncome: 60000,
-        flatCeIncome: 50000,
-        drawdownDepletion: 0.049,
-        flatDrawdownDepletion: 0.2,
-        depletion: 0.1,
-        flatDepletion: 0.3,
-      }),
-    );
+  it("shows no slack or over-funded guidance when shortfall is low", () => {
+    renderResult(makeResult({ ceIncome: 60000, depletion: 0, flatDepletion: 0 }));
 
-    const guidance = screen.getByText(/Low shortfall in this scenario/i);
-    const recommendation = screen.getByText(/preferred allocation/i);
-
-    expect(
-      screen.getByText(/an earlier retirement or higher spending would also pass/i),
-    ).toBeInTheDocument();
-    expect(
-      guidance.compareDocumentPosition(recommendation) & Node.DOCUMENT_POSITION_PRECEDING,
-    ).toBeTruthy();
+    expect(screen.queryByText(/Low shortfall|over-funded|higher spending/i)).toBeNull();
+    expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
   });
 
-  it("does not show plan-adjustment guidance at exactly 5% drawdown shortfall", () => {
+  it("warns when the recommended shortfall is at least 15%", () => {
     renderResult(
-      makeResult({
-        ceIncome: 60000,
-        flatCeIncome: 50000,
-        drawdownDepletion: 0.05,
-        flatDrawdownDepletion: 0.2,
-        depletion: 0.1,
-        flatDepletion: 0.3,
-      }),
-    );
-
-    expect(
-      screen.queryByText(/an earlier retirement or higher spending would also pass/i),
-    ).toBeNull();
-  });
-
-  it("does not show plan-adjustment guidance for an inconclusive comparison", () => {
-    renderResult(
-      makeResult({
-        ceIncome: 95,
-        flatCeIncome: 444,
-        drawdownDepletion: 0.04,
-        flatDrawdownDepletion: 0.03,
-      }),
-      NO_GUARANTEED_INCOME,
-    );
-
-    expect(
-      screen.queryByText(/an earlier retirement or higher spending would also pass/i),
-    ).toBeNull();
-  });
-
-  it("warns when recommended drawdown shortfall is at least 15%", () => {
-    renderResult(
-      makeResult({
-        ceIncome: 60000,
-        flatCeIncome: 50000,
-        drawdownDepletion: 0.15,
-        flatDrawdownDepletion: 0.2,
-        depletion: 0.1,
-        flatDepletion: 0.3,
-      }),
+      makeResult({ ceIncome: 60000, flatCeIncome: 50000, depletion: 0.15, flatDepletion: 0.2 }),
     );
 
     const warning = screen.getByText(/High shortfall in this scenario/i);
     const glide = screen.getByRole("heading", { name: "Optimized glide path" });
 
-    expect(screen.getByText(/Drawdown shortfall is 15% or higher/i)).toBeInTheDocument();
+    expect(screen.getByText(/In 15% or more of simulated retirements/i)).toHaveTextContent(
+      /lower withdrawal rate, a larger maximum spending cut or a later retirement reduces this/i,
+    );
     expect(screen.queryByText(/preferred allocation/i)).toBeNull();
     expect(screen.queryByText(/Alternative —/i)).toBeNull();
     expect(screen.getByRole("heading", { name: "Constant 60% equity" })).toBeInTheDocument();
     expect(warning.compareDocumentPosition(glide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("warns when recommended full-path shortfall is at least 30%", () => {
+  it("does not warn just below 15% shortfall", () => {
     renderResult(
-      makeResult({
-        ceIncome: 60000,
-        flatCeIncome: 50000,
-        drawdownDepletion: 0.08,
-        flatDrawdownDepletion: 0.2,
-        depletion: 0.3,
-        flatDepletion: 0.35,
-      }),
+      makeResult({ ceIncome: 60000, flatCeIncome: 50000, depletion: 0.149, flatDepletion: 0.2 }),
     );
 
-    expect(screen.getByText(/Full-path shortfall is 30% or higher/i)).toBeInTheDocument();
-    expect(screen.queryByText(/preferred allocation/i)).toBeNull();
-    expect(screen.queryByText(/Alternative —/i)).toBeNull();
-    expect(screen.getByRole("heading", { name: "Optimized glide path" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Constant 60% equity" })).toBeInTheDocument();
+    expect(screen.queryByText(/High shortfall in this scenario/i)).toBeNull();
+    expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
   });
 
-  it("suppresses positive guidance when full-path risk is high", () => {
-    renderResult(
-      makeResult({
-        ceIncome: 60000,
-        flatCeIncome: 50000,
-        drawdownDepletion: 0.04,
-        flatDrawdownDepletion: 0.2,
-        depletion: 0.55,
-        flatDepletion: 0.55,
-      }),
-    );
+  it("says when a few simulations that run out pull CE income down", () => {
+    const rich = { medianIncome: 260000, ceIncome: 93000, flatCeIncome: 80000 };
+    const { unmount } = renderResult(makeResult(rich));
+    expect(screen.getByText("pulled down by the few simulations that run out")).toBeInTheDocument();
+    unmount();
 
-    expect(
-      screen.queryByText(/an earlier retirement or higher spending would also pass/i),
-    ).toBeNull();
-    expect(screen.getByText(/Full-path shortfall is 30% or higher/i)).toBeInTheDocument();
+    const none = renderResult(makeResult({ ...rich, depletion: 0 }));
+    expect(screen.queryByText(/pulled down by/)).toBeNull();
+    none.unmount();
+
+    // Most simulations run out: they are not "few".
+    renderResult(makeResult({ ...rich, depletion: 0.876, flatDepletion: 0.9 }));
+    expect(screen.queryByText(/the few simulations/)).toBeNull();
+    expect(screen.getAllByText("pulled down by the simulations that run out")).not.toHaveLength(0);
+  });
+
+  it("says why CE income can exceed the median before guaranteed income starts", () => {
+    const early = { ceIncome: 44300, flatCeIncome: 40000, medianIncome: 36200 };
+    const note = "counts at least your guaranteed income in every year";
+    const { unmount } = renderResult(makeResult({ ...early, params: { guaranteedDelay: 15 } }));
+    expect(screen.getByText(note)).toBeInTheDocument();
+    unmount();
+
+    renderResult(makeResult({ params: { guaranteedDelay: 15 } }));
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
+  it("explains a sharp drop at retirement", () => {
+    const { unmount } = renderResult(makeResult());
+    expect(screen.getByText("Why the drop at 65:")).toBeInTheDocument();
+    unmount();
+
+    const base = makeResult();
+    const [accum, retire] = base.schedule;
+    renderResult({ ...base, schedule: [accum, { ...retire, equityPct: accum.equityPct - 10 }] });
+    expect(screen.queryByText(/Why the drop/)).toBeNull();
   });
 
   it("uses inline warning icons instead of planner-style alerts", () => {
@@ -393,14 +323,12 @@ describe("glide-path Result", () => {
         ceIncome: 95,
         flatCeIncome: 50000,
         depletion: 0.55,
-        drawdownDepletion: 0.25,
         flatDepletion: 0.08,
-        flatDrawdownDepletion: 0.04,
       }),
       NO_GUARANTEED_INCOME,
     );
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(container.querySelectorAll(".tabler-icon-alert-triangle")).toHaveLength(3);
+    expect(container.querySelectorAll(".tabler-icon-alert-triangle")).toHaveLength(2);
     expect(screen.getAllByText(/Tail-dominated/i)).not.toHaveLength(0);
   });
 
@@ -437,26 +365,6 @@ describe("glide-path Result", () => {
     expect(screen.getByText("Money left at end")).toBeInTheDocument();
     expect(screen.getByText("$640,000")).toBeInTheDocument();
     expect(screen.getByText("$750,000")).toBeInTheDocument();
-  });
-
-  it("flags an over-funded scenario and prefers the constant", () => {
-    renderResult(
-      makeResult({
-        overFunded: true,
-        ceIncome: 60000,
-        flatCeIncome: 60000,
-        depletion: 0,
-        flatDepletion: 0,
-        drawdownDepletion: 0,
-        flatDrawdownDepletion: 0,
-      }),
-    );
-    expect(screen.getByText(/This scenario is over-funded/i)).toBeInTheDocument();
-    expect(screen.getByText(/no best weight/i)).toBeInTheDocument();
-    expect(screen.getByText(/middle of that tie/i)).toBeInTheDocument();
-    expect(
-      screen.queryByText(/an earlier retirement or higher spending would also pass/i),
-    ).toBeNull();
   });
 
   it("shows welfare CE with a bequest weight but gates on spending CE", () => {

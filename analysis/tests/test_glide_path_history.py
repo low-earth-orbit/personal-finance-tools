@@ -7,13 +7,14 @@ import runpy
 import shlex
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 
-from analysis.glide_path.interactive import _ask_choice, collect_argv, format_reproduction_command
+from analysis.glide_path.interactive import _ask, _ask_choice, collect_argv, format_reproduction_command
 from analysis.glide_path.markets import (
     CMA_CURVE,
     HistoricalMarket,
@@ -22,8 +23,14 @@ from analysis.glide_path.markets import (
     build_market,
     forward_anchors,
 )
-from analysis.glide_path.recommender import BlockLayout, describe_shape, recommend_glide_path
-from analysis.glide_path.simulate import Lifecycle, tie_middle_argmax
+from analysis.glide_path.recommender import (
+    BlockLayout,
+    describe_shape,
+    evaluate_path,
+    recommend_glide_path,
+)
+from analysis.glide_path.simulate import Lifecycle, crra, expected_utility, path_outcomes, tie_middle_argmax
+from analysis.retirement.withdrawal_strategies import floor_ceiling_withdrawal
 from analysis.shared.returns import arithmetic_to_geometric, geometric_to_arithmetic
 from analysis.shared.jst_history import (
     ReturnHistory,
@@ -187,8 +194,8 @@ class GlidePathMarketTests(unittest.TestCase):
     def test_interactive_prompts_build_cli_argv(self):
         answers = [
             "40", "60", "95", "500000", "30000",      # about you
-            "70000", "30000", "65",                     # target, guaranteed, start age
-            "0.5", "0.035",                             # flex, withdrawal rate
+            "0.035", "30000", "65",                     # withdrawal rate, guaranteed, start age
+            "0.15", "0.2",                              # maximum cut, maximum raise
             "6", "0.97", "b",                           # gamma, beta, bequest "some"
             "150", "100", "1.5",                        # max equity, retirement max, borrow
             "c", "",                                    # historical-block, pooled
@@ -198,10 +205,10 @@ class GlidePathMarketTests(unittest.TestCase):
             argv = collect_argv()
         self.assertEqual(argv, [
             "--start-age", "40", "--accum", "20", "--retire", "35", "--savings", "500000",
-            "--contrib", "30000", "--target-income", "70000", "--guaranteed-income", "30000",
-            "--flex", "0.5", "--gamma", "6", "--beta", "0.97", "--max-leverage", "1.5",
+            "--contrib", "30000", "--withdrawal-rate", "0.035", "--guaranteed-income", "30000",
+            "--floor", "0.15", "--ceiling", "0.2", "--gamma", "6", "--beta", "0.97", "--max-leverage", "1.5",
             "--interval", "5", "--paths", "30000", "--guaranteed-start-age", "65",
-            "--withdrawal-rate", "0.035", "--bequest-weight", "0.25",
+            "--bequest-weight", "0.25",
             "--retirement-max-equity", "1", "--borrow-cost", "1.5",
             "--mode", "historical-block", "--block-years", "8", "--plot", "out.png",
         ])
@@ -215,15 +222,19 @@ class GlidePathMarketTests(unittest.TestCase):
         self.assertEqual(args.bequest_weight, 0.25)
 
     def test_interactive_defaults_emit_compare_and_skip_optional_flags(self):
-        answers = [""] * 9 + ["", "", ""] + ["", "", "e", "", "", "", ""]
-        # defaults: no flex rate prompt, no borrow prompt; "e" picks compare (block years asked)
+        answers = [""] * 10 + ["", "", ""] + ["", "", "e", "", "", "", ""]
+        # defaults: no borrow prompt; "e" picks compare (block years asked)
         with patch("builtins.input", side_effect=answers), redirect_stdout(io.StringIO()):
             argv = collect_argv()
         self.assertIn("--compare-modes", argv)
-        for flag in ("--mode", "--guaranteed-start-age", "--bequest-weight", "--withdrawal-rate",
+        for flag in ("--mode", "--guaranteed-start-age", "--bequest-weight",
                      "--retirement-max-equity", "--borrow-cost", "--dataset", "--plot"):
             self.assertNotIn(flag, argv)
-        build_parser().parse_args(argv)
+        # Pressing Enter throughout gives the flag CLI's own defaults.
+        args, defaults = build_parser().parse_args(argv), build_parser().parse_args([])
+        for name in ("accum", "retire", "savings", "contrib", "withdrawal_rate", "floor",
+                     "ceiling", "guaranteed_income", "gamma", "beta", "interval", "n_paths"):
+            self.assertEqual(getattr(args, name), getattr(defaults, name), name)
 
     def test_cli_interactive_flag_runs_prompt_flow(self):
         with patch("analysis.glide_path.interactive.run_interactive") as run:
@@ -247,7 +258,8 @@ class GlidePathMarketTests(unittest.TestCase):
     def test_cli_compare_modes_runs_four_models(self):
         rec = {"schedule": [{"year_start": 0, "phase": "accum", "equity_pct": 50.0}],
                "ce_income": 1.0, "depletion": 0.0, "flat_equity_pct": 50.0,
-               "flat_ce_income": 1.0, "over_funded": False}
+               "flat_ce_income": 1.0, "median_income": 1.0, "bad_case_income": 1.0,
+               "params": {"guaranteed_income": 5_000.0}}
         with patch(
             "analysis.glide_path.cli.recommend_glide_path", return_value=rec
         ) as recommend, redirect_stdout(io.StringIO()) as out:
@@ -256,6 +268,7 @@ class GlidePathMarketTests(unittest.TestCase):
         self.assertEqual(modes, ["iid-mc", "forward-block", "historical-block", "historical-block"])
         self.assertEqual(recommend.call_args_list[-1].kwargs["exclude_years"], [(1871, 1989)])
         self.assertIn("hist-block 1990-2020", out.getvalue())
+        self.assertIn("WARNING: guaranteed income is below $10,000", out.getvalue())
         stderr = io.StringIO()
         with redirect_stderr(stderr), self.assertRaises(SystemExit):
             cli_main(["--compare-modes", "--mode", "iid-mc"])
@@ -284,11 +297,13 @@ class GlidePathMarketTests(unittest.TestCase):
             cli_main([])
 
         defaults = recommend.call_args.kwargs
-        self.assertEqual(defaults["flexibility"], 0.0)
         self.assertEqual(defaults["withdrawal_rate"], 0.04)
+        self.assertEqual((defaults["floor"], defaults["ceiling"]), (0.0, 0.0))
+        self.assertEqual((defaults["current_savings"], defaults["annual_contribution"]),
+                         (0.0, 10_000.0))
         self.assertEqual(defaults["interval"], 5)
         self.assertEqual(defaults["gamma"], 4.0)
-        self.assertEqual(defaults["beta"], 0.985)
+        self.assertEqual(defaults["beta"], 0.98)
         self.assertEqual(defaults["borrow_cost"], 2.0)
 
     def test_direct_script_historical_imports_resolve(self):
@@ -541,34 +556,141 @@ class GlidePathMarketTests(unittest.TestCase):
         self.assertEqual(rec["schedule"][1]["year_end"], 2)
         self.assertEqual(rec["schedule"][2]["year_start"], 3)
 
-    def test_flexible_terminal_year_keeps_incoming_equity_on_tie(self):
-        rec = self._recommend(
-            accum_years=2,
-            retire_years=3,
-            interval=1,
-            flexibility=1.0,
-            withdrawal_rate=0.04,
-            n_paths=120,
-            passes=4,
-        )
-        self.assertEqual(rec["equity_by_year"][-1], rec["equity_by_year"][-2])
-
     def test_coordinate_ascent_moves_off_the_flat_start(self):
         # Regression: an absolute tie tolerance (1e-12) exceeded CRRA utility differences
         # (~1e-14 at gamma=4) and froze the ascent at the flat initialisation.
         rec = recommend_glide_path(n_paths=2_000, passes=3)
         self.assertGreater(len(set(rec["equity_by_year"])), 1)
 
-    def test_fully_covered_constant_spending_is_undetermined(self):
-        with self.assertRaisesRegex(ValueError, "allocation undetermined"):
-            self._recommend(flexibility=0.0, target_income=40_000, guaranteed_income=40_000)
-        # A bridge does not help (bridge years are floored at the guaranteed amount)...
-        with self.assertRaisesRegex(ValueError, "allocation undetermined"):
-            self._recommend(flexibility=0.0, target_income=40_000, guaranteed_income=40_000,
-                            retire_years=3, guaranteed_delay=1)
-        # ...but a bequest motive makes the allocation matter again.
-        self._recommend(flexibility=0.0, target_income=40_000, guaranteed_income=40_000,
-                        bequest_weight=0.25)
+    def test_withdrawals_follow_the_floor_and_ceiling_rule(self):
+        # Known returns, paid mid-year: the engine's income must be the shared rule's schedule.
+        returns = np.array([[-0.30], [0.10], [0.60], [0.40], [-0.10]])
+        market = SimpleNamespace(annual_returns=lambda w, sample, t: sample[t],
+                                 path_count=lambda sample: sample.shape[1])
+        life = Lifecycle.build(accum_years=0, retire_years=5, current_savings=1e6,
+                               annual_contribution=0, guaranteed_income=20_000,
+                               withdrawal_rate=0.05, floor=0.15, ceiling=0.20, gamma=4.0, beta=1.0)
+        bal, first, expected = 1e6, 50_000.0, []
+        for r in returns[:, 0]:
+            draw = float(floor_ceiling_withdrawal(bal, first, 0.05, 0.15, 0.20))
+            expected.append(draw)
+            bal = bal * (1 + r) - draw * (1 + r / 2)
+        self.assertEqual(expected[1], 42_500.0)  # cut, stopped at the floor
+        self.assertEqual(expected[-1], 60_000.0)  # raise, stopped at the ceiling
+        out = path_outcomes(np.ones(5), returns, market, life)
+        self.assertAlmostEqual(out["median_income"], 20_000 + np.mean(expected), places=6)
+        self.assertAlmostEqual(out["median_bequest"], bal, places=4)
+        self.assertEqual(out["depletion"], 0.0)
+
+    @staticmethod
+    def _fixed_market(returns):
+        """Every weight earns ``returns`` (years × paths)."""
+        returns = np.asarray(returns, dtype=float)
+        return returns, SimpleNamespace(annual_returns=lambda w, sample, t: sample[t],
+                                        path_count=lambda sample: sample.shape[1])
+
+    def test_a_portfolio_that_runs_out_pays_what_is_left_and_counts_as_a_shortfall(self):
+        sample, market = self._fixed_market([[0.0], [0.0], [0.10], [0.0]])
+        life = Lifecycle.build(accum_years=0, retire_years=4, current_savings=100_000,
+                               annual_contribution=0, guaranteed_income=20_000,
+                               withdrawal_rate=0.4, gamma=2.0, beta=0.9)
+        # $40k, $40k, then the last $20k grows 10% but is paid mid-year: 22,000 / 1.05.
+        draws = np.array([40_000, 40_000, 22_000 / 1.05, 0.0])
+        out = path_outcomes(np.ones(4), sample, market, life)
+        self.assertEqual(out["depletion"], 1.0)
+        self.assertEqual(out["median_bequest"], 0.0)
+        self.assertAlmostEqual(out["median_income"], 20_000 + draws.mean(), places=6)
+        self.assertAlmostEqual(out["total_utility"],
+                               float((0.9 ** np.arange(4) * crra(20_000 + draws, 2.0)).sum()), places=12)
+
+    def test_a_portfolio_wiped_out_before_retirement_is_a_shortfall(self):
+        sample, market = self._fixed_market([[-1.2, 0.0], [0.0, 0.0]])
+        life = Lifecycle.build(accum_years=1, retire_years=1, current_savings=1_000_000,
+                               annual_contribution=0, guaranteed_income=20_000,
+                               withdrawal_rate=0.04, gamma=4.0, beta=1.0)
+        self.assertEqual(path_outcomes(np.ones(2), sample, market, life)["depletion"], 0.5)
+
+    def test_the_optimizer_scores_the_same_cash_flows_as_the_report(self):
+        rng = np.random.default_rng(4)
+        sample, market = self._fixed_market(rng.normal(0.03, 0.2, (12, 300)))
+        common = dict(accum_years=4, retire_years=8, current_savings=50_000,
+                      annual_contribution=10_000, guaranteed_income=20_000, withdrawal_rate=0.12,
+                      gamma=3.0, beta=0.95, guaranteed_delay=2, bequest_weight=0.5)
+        utilities = []
+        for floor, ceiling in ((0.0, 0.0), (0.15, 0.20), (0.90, 2.0)):
+            with self.subTest(floor=floor, ceiling=ceiling):
+                life = Lifecycle.build(floor=floor, ceiling=ceiling, **common)
+                utility = expected_utility(np.ones((12, 1)), sample, market, life)[0]
+                report = path_outcomes(np.ones(12), sample, market, life)
+                self.assertAlmostEqual(utility / report["total_utility"], 1.0, places=12)
+                utilities.append(utility)
+        self.assertEqual(len(set(utilities)), 3)  # the limits change the objective
+
+    def test_median_and_bad_case_income_are_percentiles_across_paths(self):
+        # One retirement year at 0% after one working year: income is 20,000 + 4% of the balance.
+        growth = np.linspace(-0.5, 0.5, 101)
+        sample, market = self._fixed_market([growth, np.zeros(101)])
+        life = Lifecycle.build(accum_years=1, retire_years=1, current_savings=1_000_000,
+                               annual_contribution=0, guaranteed_income=20_000,
+                               withdrawal_rate=0.04, gamma=4.0, beta=1.0)
+        out = path_outcomes(np.ones(2), sample, market, life)
+        self.assertAlmostEqual(out["median_income"], 60_000, places=6)
+        self.assertAlmostEqual(out["bad_case_income"], 20_000 + 0.04 * 1_000_000 * 0.55, places=6)
+
+    def test_spending_limits_reach_the_simulation(self):
+        plan = dict(retire_years=30, withdrawal_rate=0.06, n_paths=400)
+        fixed = self._recommend(**plan)
+        cut = self._recommend(floor=0.3, **plan)
+        raised = self._recommend(ceiling=0.3, **plan)
+        self.assertLess(cut["depletion"], fixed["depletion"])
+        self.assertGreater(raised["median_income"], fixed["median_income"])
+
+    def test_cli_forwards_spending_inputs_and_reports_bad_ones(self):
+        with patch("analysis.glide_path.cli.recommend_glide_path", return_value={}) as recommend, \
+                patch("analysis.glide_path.cli.print_rec"):
+            cli_main(["--withdrawal-rate", "0.05", "--floor", "0.15", "--ceiling", "0.2"])
+        kwargs = recommend.call_args.kwargs
+        self.assertEqual((kwargs["withdrawal_rate"], kwargs["floor"], kwargs["ceiling"]), (0.05, 0.15, 0.2))
+        for argv, message in ((["--withdrawal-rate", "4"], "withdrawal_rate must be a fraction"),
+                              (["--floor", "15"], "floor must be a fraction"),
+                              (["--accum", "0"], "no savings to withdraw from")):
+            stderr = io.StringIO()
+            with self.subTest(argv=argv), redirect_stderr(stderr), self.assertRaises(SystemExit):
+                cli_main(argv)
+            self.assertIn(message, stderr.getvalue())
+
+    def test_interactive_prompt_repeats_until_in_range(self):
+        with patch("builtins.input", side_effect=["4", "x", "0.04"]), \
+                redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(_ask("Rate", 0.05, float, low=0.001, high=1), 0.04)
+        self.assertIn("Must be between 0.001 and 1", out.getvalue())
+
+    def test_no_savings_is_undetermined(self):
+        for overrides in ({"current_savings": 0, "annual_contribution": 0},
+                          {"current_savings": 0, "accum_years": 0}):
+            with self.subTest(overrides=overrides), self.assertRaisesRegex(
+                    ValueError, "allocation undetermined"):
+                self._recommend(**overrides)
+
+    def test_spending_inputs_are_validated(self):
+        for overrides, message in (({"withdrawal_rate": 0}, "withdrawal_rate"),
+                                   ({"withdrawal_rate": 4}, "withdrawal_rate"),
+                                   ({"floor": 1.5}, "floor"), ({"ceiling": -0.1}, "ceiling"),
+                                   ({"ceiling": 20}, "ceiling"), ({"beta": 98}, "beta"),
+                                   ({"annual_contribution": -1}, "annual_contribution"),
+                                   ({"current_savings": -1}, "current_savings")):
+            with self.subTest(overrides=overrides), self.assertRaisesRegex(ValueError, message):
+                self._recommend(**overrides)
+
+    def test_shortfall_does_not_depend_on_how_much_is_saved(self):
+        # Withdrawals scale with the balance, so no plan is over- or under-funded.
+        small = self._recommend(retire_years=30, withdrawal_rate=0.06, n_paths=400)
+        weights = small["equity_by_year"]
+        common = dict(accum_years=2, retire_years=30, withdrawal_rate=0.06, n_paths=400)
+        a = evaluate_path(weights, current_savings=1e5, annual_contribution=1e4, **common)
+        b = evaluate_path(weights, current_savings=1e7, annual_contribution=1e6, **common)
+        self.assertGreater(a["depletion"], 0)
+        self.assertEqual(a["depletion"], b["depletion"])
 
     def test_defaults_reproduce_no_bequest_no_bridge(self):
         base = self._recommend()
@@ -576,36 +698,27 @@ class GlidePathMarketTests(unittest.TestCase):
         self.assertEqual(base, explicit)
         self.assertEqual(base["welfare_ce"], base["ce_income"])
         self.assertGreater(base["median_bequest"], 0)
-        self.assertTrue(base["over_funded"])  # the tiny test household is over-funded
-        self.assertFalse(self._recommend(current_savings=0)["over_funded"])
+        self.assertEqual(base["first_year_withdrawal"],
+                         round(0.04 * base["median_retirement_balance"]))
 
     def test_guaranteed_delay_zeroes_income_during_bridge(self):
         life = Lifecycle.build(accum_years=0, retire_years=4, current_savings=1e6,
-                               annual_contribution=0, target_income=60_000,
-                               guaranteed_income=20_000, flexibility=0.0, withdrawal_rate=0.04,
-                               gamma=4.0, beta=1.0, guaranteed_delay=2)
+                               annual_contribution=0, guaranteed_income=20_000,
+                               withdrawal_rate=0.04, gamma=4.0, beta=1.0, guaranteed_delay=2)
         np.testing.assert_array_equal(life.guaranteed, [0, 0, 20_000, 20_000])
-        np.testing.assert_array_equal(life.gap, [60_000, 60_000, 40_000, 40_000])
         np.testing.assert_array_equal(life.consumption_floor, [20_000, 20_000, 0, 0])
         no_bridge = self._recommend(retire_years=4)
         bridge = self._recommend(retire_years=4, guaranteed_delay=2)
-        self.assertGreater(bridge["initial_target_draw"], no_bridge["initial_target_draw"])
+        # The withdrawal does not grow to fill the bridge: two years of guaranteed income are lost.
+        self.assertLess(bridge["median_income"], no_bridge["median_income"] - 9_000)
         self.assertEqual(bridge["params"]["guaranteed_delay"], 2)
 
     def test_bequest_weight_raises_welfare_and_rewards_money_left(self):
         rec = self._recommend(bequest_weight=0.5)
         self.assertGreater(rec["welfare_ce"], rec["ce_income"])
-        self.assertEqual(rec["params"]["bequest_offset"], 40_000)
+        self.assertEqual(rec["params"]["bequest_offset"], 60_000)
         with self.assertRaisesRegex(ValueError, "bequest_offset"):
             self._recommend(bequest_weight=0.5, bequest_offset=0)
-
-    def test_over_funded_plan_is_flagged_and_ties_take_the_middle(self):
-        rec = self._recommend(current_savings=5_000_000, grid_step=0.25)
-        self.assertTrue(rec["over_funded"])
-        # Every weight ties exactly: the flat comparator is the middle of 0..100%, not 0%.
-        self.assertEqual(rec["flat_equity_pct"], 50.0)
-        self.assertFalse(self._recommend(current_savings=5_000_000, grid_step=0.25,
-                                         bequest_weight=0.25)["over_funded"])
 
     def test_tie_middle_argmax(self):
         self.assertEqual(tie_middle_argmax([1.0, 1.0, 1.0, 1.0, 1.0]), 2)
@@ -624,7 +737,6 @@ class GlidePathMarketTests(unittest.TestCase):
             seed=123,
             current_savings=100_000,
             annual_contribution=10_000,
-            target_income=40_000,
             guaranteed_income=20_000,
         )
         params.update(overrides)

@@ -43,6 +43,60 @@ describe("glide-path storage", () => {
     expect(input.bequestWeight).toBe(0);
   });
 
+  it("moves inputs saved under the spending-target rule to the new defaults", () => {
+    const { floorPct: _floor, ceilingPct: _ceiling, ...rest } = DEFAULTS;
+    void [_floor, _ceiling];
+    const former = {
+      ...rest,
+      startAge: 35,
+      startSavings: 100000,
+      annualContribution: 15000,
+      targetIncome: 60000,
+      flexibility: 0,
+      withdrawalRate: 5,
+      beta: 0.985,
+    };
+    window.localStorage.setItem("glide_input", JSON.stringify(former));
+    expect(loadInput()).toEqual(DEFAULTS);
+
+    // What the user entered is kept; the former flexible-spending rate is not a withdrawal rate.
+    const edited = { ...former, startAge: 42, gamma: 6, beta: 0.97, flexibility: 0.5 };
+    window.localStorage.setItem("glide_input", JSON.stringify(edited));
+    const input = loadInput();
+    expect(input).toMatchObject({
+      startAge: 42,
+      startSavings: 100000,
+      annualContribution: 15000,
+      gamma: 6,
+      beta: 0.97,
+      withdrawalRate: 4,
+      floorPct: 0,
+      ceilingPct: 0,
+    });
+    expect(input).not.toHaveProperty("targetIncome");
+    expect(input).not.toHaveProperty("flexibility");
+  });
+
+  it("keeps the rate of a plan that withdrew from the current balance", () => {
+    const former = { ...DEFAULTS, targetIncome: 60000, flexibility: 1 };
+    for (const [rate, kept] of [
+      [5, 5],
+      [2, 3], // below the new minimum
+    ]) {
+      window.localStorage.setItem(
+        "glide_input",
+        JSON.stringify({ ...former, withdrawalRate: rate, floorPct: undefined }),
+      );
+      expect(loadInput()).toMatchObject({ withdrawalRate: kept, floorPct: 90, ceilingPct: 200 });
+    }
+  });
+
+  it("keeps a saved household that matches the former defaults under the new rule", () => {
+    const input = { ...DEFAULTS, startAge: 35, startSavings: 100000, annualContribution: 15000 };
+    saveInput(input);
+    expect(loadInput()).toEqual(input);
+  });
+
   it("ignores saved settings the web app no longer exposes", () => {
     window.localStorage.setItem(
       "glide_input",

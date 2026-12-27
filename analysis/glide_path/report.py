@@ -83,8 +83,8 @@ def format_summary(rec):
     tent = rec.get("tent_age", rec.get("tent_year"))
     return (f"  before={rec['accum_dir']:<7} after={rec['retire_dir']:<7} "
             f"tent={rec['tent_pct']}%@{tent}  CE=${rec['ce_income']:,.0f} "
-            f"drawdown={rec['drawdown_depletion']*100:.1f}% "
-            f"full={rec['depletion']*100:.1f}% incCV={rec['income_cv']*100:.0f}%\n"
+            f"median=${rec['median_income']:,.0f} bad case=${rec['bad_case_income']:,.0f} "
+            f"shortfall={rec['depletion']*100:.1f}% incCV={rec['income_cv']*100:.0f}%\n"
             f"  schedule: {sched}")
 
 
@@ -95,48 +95,48 @@ def run_demo(out_dir, return_mode="iid-mc"):
     """Sweep key levers across three spending rules and write plots.
 
     Defaults to `iid-mc` (the recommender's default): the lever sweeps are meant to show
-    how the tent moves, and under forward-block every cell is near-flat ~100% equity.
+    how the dip at retirement moves, and under forward-block every cell is near-flat ~100% equity.
     Pass another mode to sweep under it."""
     os.makedirs(out_dir, exist_ok=True)
-    AGE, INTERVAL = 35, 5
+    AGE, INTERVAL = 25, 5
 
     SPENDING = [
-        ("constant", 0.0, "constant $"),
-        ("semiflex", 0.5, "semi-flex 50%"),
-        ("flexible", 1.0, "flexible 100%"),
+        ("constant", {"floor": 0.0, "ceiling": 0.0}, "constant $"),
+        ("floor_ceiling", {"floor": 0.15, "ceiling": 0.20}, "cut 15%, raise 20%"),
+        ("current_balance", {"floor": 0.90, "ceiling": 2.0}, "cut 90%, raise 200%"),
     ]
     SWEEPS = [
         ("guaranteed", "guaranteed income", "guaranteed_income",
-         lambda v: f"guaranteed ${v/1000:.0f}k", (0.0, 20_000.0, 50_000.0)),
+         lambda v: f"guaranteed ${v/1000:.0f}k", (10_000.0, 20_000.0, 50_000.0)),
         ("gamma",   "risk aversion γ", "gamma",         lambda v: f"γ = {v:g}",            (1.0, 2.0, 3.0, 4.0, 5.0)),
     ]
 
-    def one(flex, **kw):
+    def one(limits, **kw):
         from analysis.glide_path.recommender import recommend_glide_path
 
-        return recommend_glide_path(flexibility=flex, alloc_curve=CMA_CURVE,
+        return recommend_glide_path(**limits, alloc_curve=CMA_CURVE,
                                     start_age=AGE, interval=INTERVAL,
                                     return_mode=return_mode, **kw)
 
     print(f"Demo mode — CMA curve, start age {AGE}, {INTERVAL}y steps, {return_mode}\n")
     figs = []
-    for slug, flex, label in SPENDING:
+    for slug, limits, label in SPENDING:
         for lslug, ltitle, kwarg, fmt, values in SWEEPS:
             print(f"{label}  —  varying {ltitle}")
             group = {}
             for v in values:
-                rec = one(flex, **{kwarg: v})
+                rec = one(limits, **{kwarg: v})
                 group[fmt(v)] = rec
                 print(f"   {fmt(v):<13} {format_summary(rec).splitlines()[0].strip()}")
             f = plot_glide_path(
                 group, start_age=AGE,
                 path=os.path.join(out_dir, f"glide_{slug}_by_{lslug}.png"),
                 title=f"{label}: optimal equity glide vs {ltitle}\n"
-                      f"(other inputs at defaults — 30y accum + 30y retire, {INTERVAL}y steps)")
+                      f"(other inputs at defaults — 40y accum + 30y retire, {INTERVAL}y steps)")
             figs.append(f)
             print()
 
-    overview = {label: one(flex) for slug, flex, label in SPENDING}
+    overview = {label: one(limits) for _, limits, label in SPENDING}
     figs.append(plot_glide_path(
         overview, start_age=AGE, path=os.path.join(out_dir, "glide_by_spending.png"),
         title="Optimal equity glide by spending rule\n(all other inputs at defaults)"))

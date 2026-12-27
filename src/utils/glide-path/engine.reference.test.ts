@@ -1,0 +1,226 @@
+import { describe, expect, it } from "vitest";
+import { recommendGlidePath } from "./engine";
+import { DEFAULTS, DEFAULT_ALLOC_CURVE } from "./presets";
+import type { GlidePathInput, GlidePathReturnMode } from "./types";
+import { sampleBlockPaths } from "@/utils/jst/blockBootstrap";
+import { fillNormals } from "@/utils/rng";
+
+/*
+ * The engine splits runs at checkpoints and reuses per-path utilities for speed. This file writes
+ * the same model the slow, obvious way and compares every reported figure on the same draws.
+ */
+
+const PATHS = 200; // the fewest the engine optimizes on
+const STATS_PATHS = 8000;
+const STEP = 5; // equity grid, % points
+
+/** Real portfolio return at an equity weight, in a simulation year, on a path. */
+type Returns = (weight: number, year: number, path: number) => number;
+
+/** Arithmetic real mean and volatility at each anchor weight, lowest equity first. */
+const anchors = DEFAULT_ALLOC_CURVE.map(([weight, returnPct, volPct]) => {
+  const growth = (1 + returnPct / 100) ** 2;
+  const vol = volPct / 100;
+  // Solve (1 + geometric) = m / sqrt(1 + (vol / m)²) for the arithmetic growth factor m.
+  const m = Math.sqrt((growth + Math.sqrt(growth ** 2 + 4 * growth * vol ** 2)) / 2);
+  const inflation = 1 + DEFAULTS.inflation / 100;
+  return { weight, mean: m / inflation - 1, vol: vol / inflation };
+}).sort((a, b) => a.weight - b.weight);
+
+function drawReturns(input: GlidePathInput, mode: GlidePathReturnMode, seed: number, n: number) {
+  const years = input.planningAge - input.startAge;
+  const borrow = input.borrowCost / 100;
+  if (mode === "forward-block") {
+    const { eqPaths, bdPaths } = sampleBlockPaths(years, n, seed >>> 0);
+    const returns: Returns = (w, year, path) => {
+      const equity = eqPaths[year * n + path];
+      const rest = w > 1 ? borrow : bdPaths[year * n + path];
+      return w * equity + (1 - w) * rest;
+    };
+    return returns;
+  }
+  const z = fillNormals(seed >>> 0, years * n);
+  const returns: Returns = (w, year, path) => {
+    const j = Math.max(
+      1,
+      anchors.findIndex((a) => w <= a.weight + 1e-12),
+    );
+    const [low, high] = [anchors[j - 1], anchors[j]];
+    const share = (w - low.weight) / (high.weight - low.weight);
+    const mean = low.mean + share * (high.mean - low.mean);
+    const vol = low.vol + share * (high.vol - low.vol);
+    return mean + vol * z[year * n + path];
+  };
+  return returns;
+}
+
+function percentile(values: number[], q: number) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const at = q * (sorted.length - 1);
+  const low = Math.floor(at);
+  const high = Math.min(low + 1, sorted.length - 1);
+  return sorted[low] + (at - low) * (sorted[high] - sorted[low]);
+}
+
+/** Every path, every year, no shortcuts. */
+function simulate(input: GlidePathInput, weights: number[], returns: Returns, n: number) {
+  const saving = input.retirementAge - input.startAge;
+  const retired = input.planningAge - input.retirementAge;
+  const rate = input.withdrawalRate / 100;
+  const income: number[] = [];
+  const atRetirement: number[] = [];
+  const atEnd: number[] = [];
+  let utility = 0;
+  let short = 0;
+  for (let path = 0; path < n; path++) {
+    let balance = input.startSavings;
+    for (let year = 0; year < saving; year++) {
+      const r = returns(weights[year], year, path);
+      balance = Math.max(balance * (1 + r), 0) + input.annualContribution * (1 + r / 2);
+    }
+    atRetirement.push(balance);
+    const first = rate * balance;
+    const least = first * (1 - input.floorPct / 100);
+    const most = first * (1 + input.ceilingPct / 100);
+    let paidSoFar = 0;
+    let ranShort = first <= 0;
+    for (let t = 0; t < retired; t++) {
+      const r = returns(weights[saving + t], saving + t, path);
+      const planned = Math.min(Math.max(rate * balance, least), most);
+      const affordable = Math.max(balance * (1 + r), 0) / (1 + r / 2);
+      const paid = Math.min(planned, affordable);
+      if (planned > affordable) ranShort = true;
+      balance = planned > affordable ? 0 : balance * (1 + r) - paid * (1 + r / 2);
+      const started = input.retirementAge + t >= input.guaranteedStartAge;
+      const received = paid + (started ? input.guaranteedIncome : 0);
+      const scored = Math.max(received, input.guaranteedIncome);
+      utility += (input.beta ** t * scored ** (1 - input.gamma)) / (1 - input.gamma);
+      paidSoFar += received;
+    }
+    income.push(paidSoFar / retired);
+    atEnd.push(balance);
+    if (ranShort) short++;
+  }
+  let discount = 0;
+  for (let t = 0; t < retired; t++) discount += input.beta ** t;
+  const perYear = utility / n / discount;
+  return {
+    utility,
+    ce: ((1 - input.gamma) * perYear) ** (1 / (1 - input.gamma)),
+    shortfall: short / n,
+    medianIncome: percentile(income, 0.5),
+    badCaseIncome: percentile(income, 0.05),
+    retirementBalance: percentile(atRetirement, 0.5),
+    finalBalance: percentile(atEnd, 0.5),
+  };
+}
+
+/** Index of the highest score. */
+const best = (scores: number[]) => scores.indexOf(Math.max(...scores));
+
+function bestConstant(input: GlidePathInput, returns: Returns, n: number) {
+  const years = input.planningAge - input.startAge;
+  const scores: number[] = [];
+  for (let pct = 0; pct <= input.maxEquityPct; pct += STEP) {
+    scores.push(simulate(input, Array(years).fill(pct / 100), returns, n).utility);
+  }
+  return best(scores) * STEP;
+}
+
+/** Coordinate ascent from the best constant weight, simulating the whole life at each try. */
+function bestGlide(input: GlidePathInput, returns: Returns) {
+  const saving = input.retirementAge - input.startAge;
+  const years = input.planningAge - input.startAge;
+  const steps: number[] = []; // length in years of each glide step
+  for (let year = 0; year < years; year += steps[steps.length - 1]) {
+    steps.push(Math.min(input.interval, (year < saving ? saving : years) - year));
+  }
+  const chosen: number[] = steps.map(() => bestConstant(input, returns, PATHS));
+  const weights = () => steps.flatMap((length, s) => Array<number>(length).fill(chosen[s] / 100));
+  for (let pass = 0; pass < 6; pass++) {
+    const before = chosen.join();
+    for (let k = 0; k < steps.length; k++) {
+      const s = pass % 2 ? steps.length - 1 - k : k; // passes alternate direction
+      const scores: number[] = [];
+      for (let pct = 0; pct <= input.maxEquityPct; pct += STEP) {
+        chosen[s] = pct;
+        scores.push(simulate(input, weights(), returns, PATHS).utility);
+      }
+      chosen[s] = best(scores) * STEP;
+    }
+    if (chosen.join() === before) break;
+  }
+  return weights();
+}
+
+describe("recommendGlidePath against a plain simulation of the same draws", () => {
+  // Both retire before guaranteed income starts, and both run out on some paths.
+  const early = { startAge: 50, retirementAge: 60, guaranteedStartAge: 65, planningAge: 85 };
+  const cases: [string, Partial<GlidePathInput>, GlidePathReturnMode, number][] = [
+    ["constant dollars, iid", { ...early, withdrawalRate: 5 }, "iid-mc", 0],
+    [
+      "floor and ceiling with leverage, historical sequences, re-rolled",
+      { ...early, withdrawalRate: 8, floorPct: 15, ceilingPct: 20, maxEquityPct: 150, gamma: 3 },
+      "forward-block",
+      3, // a draw whose selection and reporting samples prefer different constant weights
+    ],
+  ];
+
+  it.each(cases)(
+    "%s",
+    (_name, overrides, mode, seed) => {
+      const input: GlidePathInput = {
+        ...DEFAULTS,
+        startSavings: 300_000,
+        numPaths: PATHS,
+        ...overrides,
+        retirementMaxEquityPct: overrides.maxEquityPct ?? DEFAULTS.maxEquityPct,
+      };
+      const result = recommendGlidePath(input, undefined, seed, mode);
+
+      // Three separate samples: to optimize, to pick the constant weight, and to report.
+      const draw = (base: number, step: number, n: number) =>
+        drawReturns(input, mode, base + Math.imul(seed, step), n);
+      const glide = bestGlide(input, draw(0x9e3779b9, 0x9e3779b9, PATHS));
+      const constantPct = bestConstant(
+        input,
+        draw(0xc2b2ae35, 0x27d4eb2f, STATS_PATHS),
+        STATS_PATHS,
+      );
+      const reported = draw(0x85ebca6b, 0x85ebca6b, STATS_PATHS);
+
+      expect(result.equityByYear.map((w) => Math.round(w * 100))).toEqual(
+        glide.map((w) => Math.round(w * 100)),
+      );
+      expect(result.flatEquityPct).toBe(constantPct);
+
+      const g = simulate(input, glide, reported, STATS_PATHS);
+      const c = simulate(
+        input,
+        glide.map(() => constantPct / 100),
+        reported,
+        STATS_PATHS,
+      );
+      expect(g.shortfall).toBeGreaterThan(0);
+      // The engine rounds dollars to $1 and shortfall to 0.01 points.
+      const dollars: [number, number][] = [
+        [result.ceIncome, g.ce],
+        [result.medianIncome, g.medianIncome],
+        [result.badCaseIncome, g.badCaseIncome],
+        [result.medianRetirementBalance, g.retirementBalance],
+        [result.medianBequest, g.finalBalance],
+        [result.flatCeIncome, c.ce],
+        [result.flatMedianIncome, c.medianIncome],
+        [result.flatBadCaseIncome, c.badCaseIncome],
+        [result.flatMedianRetirementBalance, c.retirementBalance],
+        [result.flatMedianBequest, c.finalBalance],
+      ];
+      for (const [engine, plain] of dollars) expect(Math.abs(engine - plain)).toBeLessThan(0.51);
+      expect(result.depletion).toBeCloseTo(g.shortfall, 4);
+      expect(result.flatDepletion).toBeCloseTo(c.shortfall, 4);
+      // The two plans differ, so a figure copied from one to the other would be caught.
+      expect(new Set([g.ce, c.ce]).size).toBe(2);
+    },
+    60_000,
+  );
+});

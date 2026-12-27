@@ -16,10 +16,8 @@ import { Eyebrow, Figure, FigureStrip, Notice } from "@/components/shared/Figure
 import FieldLabel from "@/components/shared/FieldLabel";
 import { formatCAD } from "@/utils/format";
 import {
-  DRAWDOWN_RISK_HIGHLIGHT_THRESHOLD,
-  FULLPATH_RISK_HIGHLIGHT_THRESHOLD,
-  LOW_DRAWDOWN_SHORTFALL_THRESHOLD,
   pickRecommendation,
+  SHORTFALL_HIGHLIGHT_THRESHOLD,
   SIMPLICITY_CE_THRESHOLD,
   SIMPLICITY_SHORTFALL_THRESHOLD,
 } from "@/utils/glide-path/recommendation";
@@ -44,13 +42,19 @@ interface ResultProps {
 
 const METRIC_HELP = {
   ce: "Certainty-equivalent income — the steady, guaranteed yearly income that would feel as good as this uncertain plan once the bad years are penalised. It sits below the simple average because shortfalls hurt more than surpluses help.",
-  drawdown:
-    "Share of simulated retirements with at least one year the portfolio can't fully fund your target spending — measured from the expected balance at retirement. With high spending flexibility this reads near 0 by design: flexible spending scales the target down to whatever the balance allows, so it rarely 'falls short' — the risk shows up as income variability (CE income) instead, not shortfall.",
-  fullPath:
-    "The same shortfall measure taken over the whole path from today, so it also reflects the luck of markets in the years before you retire.",
+  ceBeforeGuaranteed:
+    "Certainty-equivalent income — the steady, guaranteed yearly income that would feel as good as this uncertain plan once the bad years are penalised. Years before your guaranteed income starts are scored as at least that amount, so this can be higher than the median income, which counts only what you are paid.",
+  median:
+    "Average yearly retirement income, guaranteed income included, in the middle simulation: half average more, half less.",
+  badCase: "The same yearly average in a bad case: 1 simulation in 20 averages less than this.",
+  shortfall:
+    "Share of simulated retirements with at least one year the portfolio can't pay the planned withdrawal, after any cut you allow. The amount you save doesn't change it, because the withdrawal is a share of your balance.",
   bequest:
     "Median real balance left at the end of the plan, in today's dollars. The optimizer gives this money no value.",
 } as const;
+
+/** CE income below this share of the median income gets a note on what pulls it down. */
+const CE_PULLED_DOWN = 0.6;
 
 const SAME_ALLOCATION_NOTE = "The optimized glide path is this same constant allocation.";
 
@@ -198,48 +202,63 @@ function CompactStat({
 }
 
 interface OptionStats {
-  /** Median-path balance at retirement and the year-1 draw it funds, for this allocation. */
-  expectedBalance: number;
-  initialDraw: number;
-  fundingRatio: number | null;
+  /** Median balance at retirement, which the first-year withdrawal is a share of. */
+  retirementBalance: number;
   ceIncome: number;
   ceDegenerate: boolean;
+  /** Guaranteed income starts after retirement; CE scores the years before as at least it. */
+  waitsForGuaranteed: boolean;
   /** CE including the bequest term; shown only when a bequest weight is set. */
   welfareCe: number | null;
-  drawdownDepletion: number;
-  fullPathShortfall: number;
+  medianIncome: number;
+  badCaseIncome: number;
+  shortfall: number;
   medianBequest: number;
 }
 
-/** Funding context for one option: the balance it is expected to reach and the first draw. */
-function FundingLine({ stats }: { stats: OptionStats }) {
-  const share =
-    stats.fundingRatio === null
-      ? "not available"
-      : `${(stats.fundingRatio * 100).toFixed(1)}% of the expected retirement balance`;
+/** The balance one option reaches at retirement, and the first withdrawal it pays for. */
+function FundingLine({ stats, withdrawalRate }: { stats: OptionStats; withdrawalRate: number }) {
   return (
     <Text size="sm" c="dimmed">
-      Expected retirement balance ≈ {formatCAD(stats.expectedBalance)} · Year-1 portfolio draw ≈{" "}
-      {formatCAD(stats.initialDraw)} ({share})
+      Median balance at retirement ≈ {formatCAD(stats.retirementBalance)} · First-year withdrawal at{" "}
+      {withdrawalRate}% ≈ {formatCAD((stats.retirementBalance * withdrawalRate) / 100)}
     </Text>
   );
 }
 
-/** The four outcome metrics for one option, as a full grid or a compact inline row. */
+/** Note under CE income: what sets the score. */
+function ceNote(stats: OptionStats): string {
+  if (stats.ceDegenerate) return "bad tails overwhelm the score";
+  if (stats.welfareCe != null) return `${formatCAD(stats.welfareCe)}/yr including what you leave`;
+  if (stats.waitsForGuaranteed && stats.ceIncome > stats.medianIncome) {
+    return "counts at least your guaranteed income in every year";
+  }
+  // Paths that run out fall back to guaranteed income; next to a large withdrawal they set the
+  // score, even when they are few.
+  if (stats.shortfall > 0 && stats.ceIncome < CE_PULLED_DOWN * stats.medianIncome) {
+    return stats.shortfall < SHORTFALL_HIGHLIGHT_THRESHOLD
+      ? "pulled down by the few simulations that run out"
+      : "pulled down by the simulations that run out";
+  }
+  return "risk-adjusted lifetime income";
+}
+
+/** The outcome metrics for one option, as a full grid or a compact inline row. */
 function OutcomeMetrics({ stats, compact = false }: { stats: OptionStats; compact?: boolean }) {
   const ceValue = stats.ceDegenerate ? "Tail-dominated" : `${formatCAD(stats.ceIncome)}/yr`;
-  const drawValue = `${(stats.drawdownDepletion * 100).toFixed(1)}%`;
-  const fullValue = `${(stats.fullPathShortfall * 100).toFixed(1)}%`;
+  const medianValue = `${formatCAD(stats.medianIncome)}/yr`;
+  const badCaseValue = `${formatCAD(stats.badCaseIncome)}/yr`;
+  const shortfallValue = `${(stats.shortfall * 100).toFixed(1)}%`;
   const bequestValue = formatCAD(stats.medianBequest);
-  const drawFlag = stats.drawdownDepletion >= DRAWDOWN_RISK_HIGHLIGHT_THRESHOLD;
-  const fullFlag = stats.fullPathShortfall >= FULLPATH_RISK_HIGHLIGHT_THRESHOLD;
+  const shortfallFlag = stats.shortfall >= SHORTFALL_HIGHLIGHT_THRESHOLD;
 
   if (compact) {
     return (
       <Group gap="lg" wrap="wrap">
         <CompactStat label="CE income" value={ceValue} flagged={stats.ceDegenerate} />
-        <CompactStat label="Drawdown" value={drawValue} flagged={drawFlag} />
-        <CompactStat label="Full-path" value={fullValue} flagged={fullFlag} />
+        <CompactStat label="Median" value={medianValue} />
+        <CompactStat label="Bad case" value={badCaseValue} />
+        <CompactStat label="Shortfall" value={shortfallValue} flagged={shortfallFlag} />
         <CompactStat label="Left at end" value={bequestValue} />
       </Group>
     );
@@ -249,30 +268,29 @@ function OutcomeMetrics({ stats, compact = false }: { stats: OptionStats; compac
     <FigureStrip>
       <MetricItem
         label="CE income"
-        help={METRIC_HELP.ce}
+        help={stats.waitsForGuaranteed ? METRIC_HELP.ceBeforeGuaranteed : METRIC_HELP.ce}
         value={ceValue}
-        note={
-          stats.ceDegenerate
-            ? "bad tails overwhelm the score"
-            : stats.welfareCe != null
-              ? `${formatCAD(stats.welfareCe)}/yr including what you leave`
-              : "risk-adjusted lifetime income"
-        }
+        note={ceNote(stats)}
         flagged={stats.ceDegenerate}
       />
       <MetricItem
-        label="Drawdown shortfall"
-        help={METRIC_HELP.drawdown}
-        value={drawValue}
-        note="from expected retirement savings"
-        flagged={drawFlag}
+        label="Median income"
+        help={METRIC_HELP.median}
+        value={medianValue}
+        note="yearly average, middle simulation"
       />
       <MetricItem
-        label="Full-path shortfall"
-        help={METRIC_HELP.fullPath}
-        value={fullValue}
-        note="includes pre-retirement markets"
-        flagged={fullFlag}
+        label="Bad-case income"
+        help={METRIC_HELP.badCase}
+        value={badCaseValue}
+        note="1 in 20 averages less"
+      />
+      <MetricItem
+        label="Shortfall"
+        help={METRIC_HELP.shortfall}
+        value={shortfallValue}
+        note="a year the portfolio can't pay"
+        flagged={shortfallFlag}
       />
       <MetricItem
         label="Money left at end"
@@ -354,19 +372,20 @@ export default function Result({
   const incomeDegenerate = reco.glideBad;
   const flatDegenerate = reco.flatBad;
   const showWelfare = result.params.bequestWeight > 0;
+  const waitsForGuaranteed = result.params.guaranteedDelay > 0;
 
   const glide = {
     kind: "glide" as const,
     title: "Optimized glide path",
     stats: {
-      expectedBalance: result.expectedRetirementBalance,
-      initialDraw: result.initialTargetDraw,
-      fundingRatio: result.fundingRatio,
+      retirementBalance: result.medianRetirementBalance,
       ceIncome: result.ceIncome,
       ceDegenerate: incomeDegenerate,
+      waitsForGuaranteed,
       welfareCe: showWelfare ? result.welfareCe : null,
-      drawdownDepletion: result.drawdownDepletion,
-      fullPathShortfall: result.depletion,
+      medianIncome: result.medianIncome,
+      badCaseIncome: result.badCaseIncome,
+      shortfall: result.depletion,
       medianBequest: result.medianBequest,
     },
   };
@@ -374,41 +393,27 @@ export default function Result({
     kind: "constant" as const,
     title: `Constant ${flatPct}% equity`,
     stats: {
-      expectedBalance: result.flatExpectedRetirementBalance,
-      initialDraw: result.flatInitialTargetDraw,
-      fundingRatio: result.flatFundingRatio,
+      retirementBalance: result.flatMedianRetirementBalance,
       ceIncome: result.flatCeIncome,
       ceDegenerate: flatDegenerate,
+      waitsForGuaranteed,
       welfareCe: showWelfare ? result.flatWelfareCe : null,
-      drawdownDepletion: result.flatDrawdownDepletion,
-      fullPathShortfall: result.flatDepletion,
+      medianIncome: result.flatMedianIncome,
+      badCaseIncome: result.flatBadCaseIncome,
+      shortfall: result.flatDepletion,
       medianBequest: result.flatMedianBequest,
     },
   };
-  // The optimizer often settles on one weight for every step (flexible spending, tightly funded
-  // plans). The glide path and the constant allocation are then the same schedule with the same
+  // The optimizer often settles on one weight for every step (flexible spending, high withdrawal
+  // rates). The glide path and the constant allocation are then the same schedule with the same
   // outcomes, so it is shown once.
   const glideIsConstant = result.equityByYear.every(
     (w) => Math.abs(w * 100 - result.flatEquityPct) < 1e-6,
   );
   const primary = reco.preferConstant ? constant : glide;
   const secondary = reco.preferConstant ? glide : constant;
-  const hasHighDrawdownRisk =
-    !reco.inconclusive && primary.stats.drawdownDepletion >= DRAWDOWN_RISK_HIGHLIGHT_THRESHOLD;
-  const hasHighFullPathRisk =
-    !reco.inconclusive && primary.stats.fullPathShortfall >= FULLPATH_RISK_HIGHLIGHT_THRESHOLD;
-  const planNeedsAdjustment = hasHighDrawdownRisk || hasHighFullPathRisk;
-  // At high spending flexibility the shortfall rate is ~0 by construction (the target scales with
-  // the balance), so a low drawdown shortfall no longer signals genuine slack — suppress the
-  // "room to adjust" nudge there and let CE income / income variability carry the tail-risk read.
-  const flexibility = typeof input.flexibility === "number" ? input.flexibility : 0;
-  const shortfallIsMeaningful = flexibility < 0.5;
-  const hasRoomToAdjustPlan =
-    !result.overFunded &&
-    shortfallIsMeaningful &&
-    !reco.inconclusive &&
-    primary.stats.drawdownDepletion < LOW_DRAWDOWN_SHORTFALL_THRESHOLD &&
-    !hasHighFullPathRisk;
+  const planNeedsAdjustment =
+    !reco.inconclusive && primary.stats.shortfall >= SHORTFALL_HIGHLIGHT_THRESHOLD;
   const showNeutralOptions = reco.inconclusive || planNeedsAdjustment;
 
   const reasonText = glideIsConstant
@@ -416,9 +421,7 @@ export default function Result({
     : reco.preferConstant
       ? reco.glideBad
         ? "The model prefers the constant allocation because the glide path's CE income is tail-dominated."
-        : result.overFunded
-          ? "The model prefers the constant allocation because every allocation gives about the same income; this weight is the middle of that tie."
-          : `The model prefers the constant allocation because the optimized glide path is not clearly better (within ${SIMPLICITY_CE_THRESHOLD * 100}% on CE income and ${SIMPLICITY_SHORTFALL_THRESHOLD * 100} point on shortfall).`
+        : `The model prefers the constant allocation because the optimized glide path is not clearly better (within ${SIMPLICITY_CE_THRESHOLD * 100}% on CE income and ${SIMPLICITY_SHORTFALL_THRESHOLD * 100} point on shortfall).`
       : reco.flatBad
         ? "The model prefers the glide path because the constant allocation's CE income is tail-dominated."
         : "The model prefers the glide path because the constant allocation trails it.";
@@ -460,25 +463,10 @@ export default function Result({
             icon={<IconAlertTriangle size={18} />}
             title="High shortfall in this scenario"
           >
-            {hasHighDrawdownRisk && (
-              <>
-                Drawdown shortfall is {DRAWDOWN_RISK_HIGHLIGHT_THRESHOLD * 100}% or higher. In the
-                model, a later retirement, lower spending or more saving reduces it.
-              </>
-            )}
-            {!hasHighDrawdownRisk && hasHighFullPathRisk && (
-              <>
-                Full-path shortfall is {FULLPATH_RISK_HIGHLIGHT_THRESHOLD * 100}% or higher, so
-                pre-retirement market luck has a meaningful effect.
-              </>
-            )}
-          </Notice>
-        )}
-
-        {result.overFunded && (
-          <Notice icon={<IconInfoCircle size={18} />} title="This scenario is over-funded">
-            Every allocation gives about the same income for these inputs, so the model has no best
-            weight.
+            In {SHORTFALL_HIGHLIGHT_THRESHOLD * 100}% or more of simulated retirements, the
+            portfolio cannot pay the planned withdrawal in some year. In the model, a lower
+            withdrawal rate, a larger maximum spending cut or a later retirement reduces this.
+            Saving more does not, because the withdrawal grows with your balance.
           </Notice>
         )}
 
@@ -512,7 +500,7 @@ export default function Result({
                   {option.title}
                 </Title>
                 <ShapeSummary kind={option.kind} input={input} result={result} flatPct={flatPct} />
-                <FundingLine stats={option.stats} />
+                <FundingLine stats={option.stats} withdrawalRate={result.params.withdrawalRate} />
                 <OutcomeMetrics stats={option.stats} />
                 {glideIsConstant && (
                   <Text size="xs" c="dimmed">
@@ -548,7 +536,7 @@ export default function Result({
                 </Stack>
 
                 <ShapeSummary kind={primary.kind} input={input} result={result} flatPct={flatPct} />
-                <FundingLine stats={primary.stats} />
+                <FundingLine stats={primary.stats} withdrawalRate={result.params.withdrawalRate} />
 
                 <OutcomeMetrics stats={primary.stats} />
 
@@ -581,17 +569,6 @@ export default function Result({
               </Card>
             )}
           </>
-        )}
-
-        {hasRoomToAdjustPlan && (
-          <Notice
-            tone="accent"
-            icon={<IconInfoCircle size={18} />}
-            title="Low shortfall in this scenario"
-          >
-            Drawdown shortfall is below 5%, so these inputs have slack: an earlier retirement or
-            higher spending would also pass in the model.
-          </Notice>
         )}
 
         <GlidePathChart

@@ -27,28 +27,29 @@ It assumes you know personal-finance basics (asset allocation, safe withdrawal r
 
 ## Summary
 
-Default household: age 35, $100k saved, $15k/yr contributions for 30 years, a $60k real retirement target of which $20k is guaranteed income (CPP/OAS/DB), a 30-year retirement, risk aversion γ = 4 and time preference β = 0.985.
+Default household: age 25 with nothing saved, $10k/yr contributions for 40 years, retirement at 65 for 30 years, withdrawing **4% of the balance at retirement** and the same real amount every year after, $20k a year of guaranteed income (CPP/OAS/DB), risk aversion γ = 4 and time preference β = 0.98. The median balance at retirement is about $1.04M.
 
-1. **The return model decides whether there is a bond tent**, that is, equity dipping around retirement and rising again afterwards. Under iid, constant-dollar spending gives a tent bottoming at 60–80% equity (§2b), and the best constant weight is **80%** for a 30-year retirement (100% for 40 and 50 years; §2e). Under forward-block the optimum is **flat ~100% equity** (§3a).
-2. **Flexible spenders hold ~100% equity** throughout, in both models (§2b, §3a).
-3. **The glide's shape is worth little; its level matters more.** Out of sample, the optimized glide beats the best constant weight by ≤ ~1% of certainty-equivalent (CE) income under iid, and by ≈ $0 under forward-block (§2e, §3a).
-4. **The iid tent depends on how well funded the plan is.** The default plan's first-year withdrawal is ~3.5% of its median retirement balance, and the optimizer still guards the floor (tent bottom 60%). At a ~2.6% draw the tent is 40%, at ~3.8% a shallow dip to 70%, and at ~4.3% a dip to 90% (§2f).
-5. **Flat 100% is partly a verdict on long nominal bonds: their bad years came at the wrong time.** Most fell in wars and inflations that also hit stocks (§3, §4a). A long real bond earning 1.50% after inflation, 0.3pp below the nominal bond, leaves the default plan at 97–100% equity and moves an overfunded plan ($200k / $20k, 2.6% draw) to 65–70%, worth 0.8–1.4% of CE. At 1.00% it is worth at most 0.5% of CE; at 2.00%, up to 1.0% for the default plan and 2.5% overfunded. Each range runs from the real-bond proxy, which keeps history's interest-rate cycle, to the simulated real bond, whose bad years rarely coincide with stocks' (§4c).
-6. **Mixing in real bonds is insurance, not a free gain.** Real bonds help over the full history (item 5) but cost 0.7–0.9% of CE in 1990–2020, when nominal bonds did well. Their main benefit is a smaller worst case when the regime is unknown: at most 0.2% of CE lost, against 0.4–0.9% with nominal bonds only (§4d).
-7. **Guessing the regime wrong costs little.** Any constant weight from 90% to 100% costs at most ~1.2% of CE in any regime tested (80% costs up to ~3%; §3d), so a weight between the two models' answers is a safe choice.
-8. **γ barely matters with constant-dollar spending.** Consumption is then almost always the full target or the guaranteed floor, so every γ ranks allocations the same way (§2d).
+1. **Before retirement, hold ~100% equity, in both models.** Withdrawals are a share of the balance, so a market fall while saving lowers income but cannot cause a shortfall. Only a higher risk aversion (γ of 6 or more) lowers equity clearly before 65 (§2d).
+2. **In retirement, the return model decides.** Under iid, equity drops to 30–40% at 65 and climbs back to 95–100% over 20–25 years (§2b). Under forward-block it dips to about 80% for a few years, and a constant 100% for life does as well within 0.3% of certainty-equivalent (CE) income (§3a).
+3. **Under iid the drop at retirement is worth ~5% of CE income over the best constant weight; the shape after it is worth little.** A two-number plan, 100% equity until 65 and 40% after, gets about 90% of that gain. Within retirement alone, the glide beats the best constant weight by 0.6% (§2e).
+4. **A higher withdrawal rate wants more equity, not less.** Under iid, equity at 65 is 20% for a 3% withdrawal, 30–35% for 4% and 60% for 5%, with shortfalls of 0.5%, 12% and 37% (§2f).
+5. **Accepting spending cuts replaces bonds.** Letting withdrawals fall 15% and rise 20% lifts equity at 65 to 60–70% and cuts shortfall from 12% to 4–5%. With wide limits, 100% equity is best throughout, in both models (§2f).
+6. **Forward-block prefers stocks because of long nominal bonds.** Their bad years came in long spells of inflation and war in which stocks also lost. In retirement at 4%, the best constant weight is 90% with historical bonds and 50% with the same bonds without their inflation losses (§4a).
+7. **A real bond earns a place in retirement.** At a 1.50% real return, 0.3pp below the nominal bond, it lowers the best constant retirement weight to about 60% and adds about 3% of CE at a 4% withdrawal, and 1.3–1.4% at 3% (§4c). Mixing real and nominal bonds limits the loss from guessing the regime wrong (§4d).
+8. **If you don't know which model is right, 60–70% equity in retirement is the safe middle.** It costs at most 1.6% of CE in any regime tested, against up to 5.5% for 100% and 4.2% for 40% (§3d).
 
-The app recommends what the selected model's simulation produces: the optimized glide, or the best constant weight unless the glide is clearly better (§1.5). Run both return models (`--compare-modes` in the CLI, or **Return model** under Simulation in the app), since they can disagree on the best constant weight by 20pp (80% under iid, 100% under forward-block).
+The app recommends what the selected model's simulation produces: the optimized glide, or the best constant weight unless the glide is clearly better (§1.5). Run both return models (`--compare-modes` in the CLI, or **Return model** under Simulation in the app): they agree on the saving years and disagree on retirement.
 
 ---
 
 ## Applying this
 
-- **Leverage earns little.** In a young-saver case (age 30, $100k saved, $20k/yr for 30 years, $70k target), allowing up to 150% equity raised CE by under 1% ($150–290/yr) in both models, and the optimizer used it only in the first decade (the first 5 years under iid, the first 10 under forward-block). That is inside the model's own uncertainty and ignores margin calls, rate changes and behaviour. Treat equity above ~110% as unrewarded.
-- **An overfunded plan has no best allocation.** When every constant weight already delivers the target (both engines flag this), the allocation does not change income and the reported weight is the middle of a tie. Decide what the surplus is for: leave it (a bequest weight, Python `--bequest-weight` only) or use it (retire earlier or spend more).
-- **Bequest weight (Python only; the web app fixes θ = 0).** A weight θ of 0.25 or 0.5 gives money left at the end some value (§1.4). With γ = 4 a large estate adds little utility, so θ barely moves a plan that needs its money. In an overfunded plan it breaks the tie: 55–60% equity in retirement, instead of a ~50% tie midpoint in our test.
-- **Guaranteed-income start age.** A start age after retirement models a bridge: the portfolio funds the whole target until CPP/OAS/DB begins (§1.1). Retiring at 60 with $20k from 65 cost about 9% of CE ($38.8k → $35.4k) against the same income from 60, and raised full-path shortfall from 34% to 41% (25 years of saving, a 35-year retirement, iid).
-- **The app's bonds are nominal.** Its bond asset is the forward curve's bond (iid) or JST long government bonds (forward-block). Real-return bonds are research only (§4). If your bonds are mostly real-return bonds, see §4c. At a 1.50% real return the default plan stays near 100% equity and an overfunded plan moves to 65–70%, for a gain of at most 1.4% of CE. The gain is smaller if real bonds fall with stocks in the next crisis.
+- **The sharp drop at 65 is a feature of the model, not a deadline.** The first withdrawal is set by the balance on one day, so the model sees no reason to de-risk before it and a strong one after it. Spreading the change over the five years before retirement costs under 1% of CE; over ten years, about 1.6%.
+- **Leverage earns little.** Allowing up to 150% equity raised the default plan's CE by 1.6% under iid and 2.1% under forward-block ($825 and $1,050 a year), almost all of it from borrowing before age 60 at a 2% real cost. That ignores margin calls, rate changes and behaviour, and is close to the model's own uncertainty.
+- **The lowest withdrawal rate the app accepts is 3%.** Below it the portfolio almost never runs out, every retirement allocation pays about the same income, and the "best" path is noise (§2f). If you plan to spend less than 3%, the allocation is a question about what you leave behind, not about your income.
+- **Bequest weight (Python only; the web app fixes θ = 0).** A weight θ of 0.25 or 0.5 gives money left at the end some value (§1.4). With γ = 4 a large estate adds little utility: neither weight moved the default plan by more than one 5pp grid step at a 4% withdrawal, or at all at 3%.
+- **Guaranteed-income start age.** A start age after retirement models a bridge until CPP/OAS/DB begins (§1.1). The withdrawal does not rise to fill the gap, so income is lower until it starts. Retiring at 60 for 35 years with $20k from 65 gives a CE of $37.3k, against $43.7k with the income from 60 and $33.8k with it from 70 (iid). Shortfall is 22% in all three, because it depends only on the portfolio.
+- **The app's bonds are nominal.** Its bond asset is the forward curve's bond (iid) or JST long government bonds (forward-block). Real-return bonds are research only (§4). If your bonds are mostly real-return bonds, see §4c: they support more bonds in retirement than the app's historical sequences show.
 
 ---
 
@@ -76,15 +77,16 @@ The app recommends what the selected model's simulation produces: the optimized 
 | Term | Meaning here |
 | --- | --- |
 | **Glide path** | The equity weight as a function of age. A **constant** weight holds one mix for life; the **best constant weight** is the single mix with the highest CE. |
-| **Bond tent** | A glide path that lowers equity into retirement and raises it afterwards, to protect early-retirement years against sequence risk. |
-| **Gap** | Spending target minus guaranteed income: what the portfolio must fund ($60k − $20k = $40k by default). |
-| **Guaranteed floor** | Guaranteed income (CPP/OAS/DB). Consumption falls to it when the portfolio cannot pay. |
-| **flex** | Spending flexibility, from 0 (constant real dollars) to 1 (a fixed percentage of the current balance) (§1.2). |
+| **Bond tent** | A glide path that lowers equity around retirement and raises it afterwards, to protect early-retirement years against sequence risk. |
+| **Withdrawal rate** | The first year's withdrawal as a share of the balance at retirement (4% by default). |
+| **Maximum cut / raise** | How far later withdrawals may fall below or rise above the first year's, in real dollars. 0% / 0% is constant real dollars (§1.2). |
+| **Guaranteed floor** | Guaranteed income (CPP/OAS/DB). Consumption falls to it when the portfolio runs out. |
 | **SWR, success rate** | Safe withdrawal rate: the highest initial withdrawal, as a share of the starting balance, that a constant-dollar plan sustains in a given share of paths (the success rate). |
 | **CRRA utility, γ** | A dollar matters more when consumption is low, and a given _percentage_ gamble is disliked equally at any income level. γ sets how strongly: 4 is the base case, ~1–10 the plausible range. |
-| **β** | Time preference: each later year's utility is weighted by β per year (0.985). |
-| **Certainty-equivalent (CE) income** | The guaranteed constant annual consumption the household would value the same as the risky plan. It sits below average spending because shortfalls hurt more than surpluses help. It is the headline welfare measure. |
-| **Income shortfall** | A path with at least one year where the portfolio could not fund the target ("depletion" in the code). **Full-path** shortfall simulates from today; **drawdown-only** starts from the median retirement balance, as `/retirement` does. |
+| **β** | Time preference: each later year's utility is weighted by β per year (0.98). |
+| **Certainty-equivalent (CE) income** | The guaranteed constant annual consumption the household would value the same as the risky plan. It sits below average spending because bad outcomes hurt more than good ones help. The exception is a plan whose guaranteed income starts after retirement: the years before it are scored as at least that amount (§1.1), so CE can exceed the median income. It is the headline welfare measure. |
+| **Median / bad-case income** | Each simulated retirement's average yearly income: the middle simulation, and the one with only 5% below it. |
+| **Income shortfall** | The share of simulated retirements with at least one year in which the portfolio could not pay the planned withdrawal ("depletion" in the code). |
 | **Regret** | The CE a choice loses against the best choice for a given scenario. _Maximum regret_ is the worst such loss across scenarios. |
 
 **Bonds, data and sources**
@@ -95,42 +97,47 @@ The app recommends what the selected model's simulation produces: the optimized 
 | **Carry** | The income a bond earns from its starting yield, before any price change. |
 | **Term premium** | The extra expected return long bonds earn over short ones for bearing rate risk. |
 | **Bond sleeve** | The non-equity part of the portfolio; §4d mixes real and nominal bonds in it. |
-| **Simulated real bond** | §4's favourable version of a real-return bond: a simulated series with a chosen real return, 5.5% volatility, a 0.30 correlation with stocks and mild persistence. Its bad years rarely land with stocks' (§4c). |
-| **Real-bond proxy** | §4's less favourable version: the historical JST bond without its inflation losses, rescaled to a chosen return and volatility. It keeps history's timing against stocks (§4a). |
+| **Simulated real bond** | §4's first version of a real-return bond: a simulated series with a chosen real return, 5.5% volatility, a 0.30 correlation with stocks and mild persistence. Its bad years land with stocks' only as often as that correlation implies (§4c). |
+| **Real-bond proxy** | §4's second version: the historical JST bond without its inflation losses, rescaled to a chosen return and volatility. It keeps history's timing against stocks (§4a). |
 | **TIPS / RRB** | Inflation-linked government bonds: US Treasury Inflation-Protected Securities and Canadian Real Return Bonds. VTIP is a US short-TIPS ETF. |
 | **JST** | The [Jordà–Schularick–Taylor Macrohistory database](https://www.macrohistory.net/database/) (R6): annual returns for 16 countries with both stock and bond series, 1871–2020. |
-| **ACO** | [Anarkulova, Cederburg & O'Doherty](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4590406), whose block-bootstrap study recommends ~100% equity for life (§5). |
+| **ACO** | [Anarkulova, Cederburg & O'Doherty](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4590406), whose block-bootstrap study recommends 100% equity for life (§5). |
 | **ERN, CAPE** | [Early Retirement Now](https://earlyretirementnow.com/2017/09/20/the-ultimate-guide-to-safe-withdrawal-rates-part-20-more-thoughts-on-equity-glidepaths/), a blog series on safe withdrawal rates (§5). CAPE is the cyclically adjusted price/earnings ratio, a valuation signal. |
 
 ---
 
 ## 1. Model
 
-**In brief.** A household saves, retires and spends. Each year its portfolio is split between one equity asset and one bond asset at that age's equity weight. The optimizer picks the weights that maximize the expected utility of retirement consumption. All amounts are real dollars.
+**In brief.** A household saves, retires and spends a share of what it saved. Each year its portfolio is split between one equity asset and one bond asset at that age's equity weight. The optimizer picks the weights that maximize the expected utility of retirement consumption. All amounts are real dollars.
 
 ### 1.1 Household and phases
 
-- **Accumulation:** the starting balance plus fixed real contributions, made mid-year. Consumption while working does not depend on the allocation, so the accumulation allocation matters only through the wealth it hands to retirement.
-- **Retirement:** a fixed horizon, with no mortality weighting. The portfolio funds the gap between the target and guaranteed income, withdrawn mid-year. Wealth left at the end is worth nothing unless a bequest weight is set (§1.4).
-- **Guaranteed-income start age:** guaranteed income starts at retirement by default. A later start models a _pre-pension bridge_: the guaranteed income is 0 until it starts and the portfolio funds the whole (gross) target. During the bridge, consumption is scored at no less than the guaranteed amount, so a portfolio that runs dry before the pension starts costs utility like a depleted year after it, not −∞; the shortfall is still counted. The app's ≥ $10k guaranteed-income requirement (§1.6) applies from the start age.
+- **Accumulation:** the starting balance plus fixed real contributions, made mid-year. Consumption while working does not depend on the allocation, so the accumulation allocation matters only through the balance it hands to retirement.
+- **Retirement:** a fixed horizon, with no mortality weighting. The portfolio pays a withdrawal mid-year on top of guaranteed income. Wealth left at the end is worth nothing unless a bequest weight is set (§1.4).
+- **Guaranteed-income start age:** guaranteed income starts at retirement by default. A later start models a _pre-pension bridge_: the guaranteed income is 0 until it starts, and the withdrawal stays as the rule sets it. During the bridge, consumption is scored at no less than the guaranteed amount, so a portfolio that runs dry before the pension starts costs utility like a depleted year after it, not −∞; the shortfall is still counted. The reported median and bad-case income count only what is paid, so CE can exceed them, and a bridge-year withdrawal below the guaranteed amount adds nothing to the score. The app's ≥ $10k guaranteed-income requirement (§1.6) applies from the start age.
 
 ### 1.2 Spending rule
 
-Each retirement year the withdrawal targets a blend of a constant-dollar rule and a balance-proportional rule:
+The withdrawal is a share of the balance at retirement, then follows the **floor-and-ceiling** rule of the [Withdrawal strategies](../withdrawal-strategies/methodology.md) tool (the same function in both engines):
 
 ```
-targetₜ      = (1 − flex)·gap + flex·(withdrawal_rate · start-of-year balanceₜ)
-withdrawalₜ  = min(targetₜ, what the portfolio can afford)
+first        = withdrawal rate · balance at retirement
+plannedₜ     = withdrawal rate · start-of-year balanceₜ,
+               kept between (1 − max cut)·first and (1 + max raise)·first
+withdrawalₜ  = min(plannedₜ, what the portfolio can afford)
 consumptionₜ = guaranteed incomeₜ + withdrawalₜ    (≥ the guaranteed amount during a bridge)
 ```
 
-`gap` is the target minus that year's guaranteed income, so it is the full target during a bridge.
+- **Cut 0% / raise 0% (the default):** the first year's amount in constant real dollars until the money runs out, then guaranteed income only. This is the "4% rule".
+- **Cut 15% / raise 20%:** the withdrawal-strategies tool's defaults, used in this note as the middle case.
+- **Cut 90% / raise 200%:** the widest limits the app allows. Spending follows the current balance, so the portfolio in effect never runs out, and risk shows up as income that varies.
 
-- **flex = 0 (constant dollar):** withdraw the full gap every year until the money runs out, then live on guaranteed income. This is the setting of `/retirement`.
-- **flex = 1 (fully flexible):** spend `withdrawal_rate` (default 4%) of the current balance. Income moves with the market, the portfolio never runs out, and the target is not used.
-- **flex = 0.5 (semi-flexible):** half of each.
+Two consequences:
 
-At flex = 1 shortfall is ~0 by construction; risk shows up as income variability instead.
+- **No plan is over- or underfunded.** Saving more raises the withdrawal with the balance. The amount saved changes how guaranteed income compares with withdrawals, but not how often a given allocation runs short.
+- **Saving years and retirement separate.** A loss before retirement lowers every later withdrawal by the same proportion; only losses after the first withdrawal can exhaust the portfolio.
+
+An earlier version of this model had a fixed real spending target. A well-funded plan then had no best allocation, because every mix delivered the target.
 
 ### 1.3 Returns
 
@@ -148,7 +155,7 @@ then deflated to real (`(1+A)/(1+π) − 1`, volatility `σ/(1+π)`) and interpo
 | 0% equity      | 1.67%          | 1.81%           | 5.4%            |
 | Equity premium | 2.55pp         | 3.06pp          |                 |
 
-The curve's volatilities imply a stock/bond correlation of ≈0.30, the CMA's input. Because inflation is a constant 2.1%, iid bonds carry no inflation risk. Median-path balances (used for drawdown-only shortfall and the funding ratio) compound at the geometric rate.
+The curve's volatilities imply a stock/bond correlation of ≈0.30, the CMA's input. Because inflation is a constant 2.1%, iid bonds carry no inflation risk.
 
 **Return modes.** All four share the cash flows, objective and optimizer; only the source of yearly returns differs:
 
@@ -169,36 +176,44 @@ The historical modes are annual sequencing checks, not an ACO replication (ACO b
 
 ### 1.4 Objective and optimizer
 
-- **Objective:** maximize expected Σ βᵗ·u(consumptionₜ) + θ·u(W_T + k) over retirement, with CRRA utility `u(c) = c^(1−γ)/(1−γ)` (log at γ = 1). The optional bequest term values final wealth W_T with the same γ, offset by k (default: one year of target spending, so a zero estate is finite) and undiscounted. θ = 0 by default (no bequest). CE income converts the consumption part back into dollars; with θ > 0 a **welfare CE** also includes the bequest term, measured against an empty estate. Both engines report the median money left at the end.
-- **Decision variable:** the equity weight for each step, a run of years held at one weight: 1 year in §2 and §3a; 5 years in the `research_history` sections (§2f, §3b–§4) and in the app, where the step is fixed. Weights sit on a 5pp grid (10pp in §2).
+- **Objective:** maximize expected Σ βᵗ·u(consumptionₜ) + θ·u(W_T + k) over retirement, with CRRA utility `u(c) = c^(1−γ)/(1−γ)` (log at γ = 1). The optional bequest term values final wealth W_T with the same γ, offset by k (default $60,000, so a zero estate is finite) and undiscounted. θ = 0 by default (no bequest). CE income converts the consumption part back into dollars; with θ > 0 a **welfare CE** also includes the bequest term, measured against an empty estate.
+- **Why not average income?** The average is dominated by the best markets and mostly rewards more stocks. CE income also counts how low income falls and how much it varies.
+- **Decision variable:** the equity weight for each step, a run of years held at one weight: 1 year in §2a–§2e and §3a; 5 years in the `research_history` sections (§2f, §3b–§4) and in the app, where the step is fixed. Weights sit on a 5pp grid (10pp in §2a–§2e).
 - **Coordinate ascent:** starting from the best constant weight, the optimizer tries every weight for one step with the others fixed, keeps the best, and cycles through the steps until nothing moves (at most 10–12 passes in Python, 6 in the app). No shape is imposed. The result is a coordinate-wise optimum, not a guaranteed global one.
 - **Common random numbers:** all candidates are scored on the same simulated paths, so differences between them are not sampling noise.
 
-Grids and step lengths differ between sections, so tent depths from §2 (10pp, 1-year) and from §2f or §3b (5pp, 5-year) can differ by a grid step or two.
+Grids and step lengths differ between sections, so equity levels from §2b (10pp, 1-year) and from §2f or §3b (5pp, 5-year) can differ by a grid step or two.
 
 ### 1.5 Evaluation and the product recommendation
 
 Three independent sets of simulated paths keep the comparison honest: the glide is fitted on an **optimization sample**, the best constant weight is picked on a **selection sample**, and both are scored on an **evaluation sample**. Every CE and shortfall figure in this note is out of sample in this sense.
 
-**Simplicity rule (web app).** The app recommends the constant weight unless the glide beats it by more than 1% on CE income or by more than 1 point on full-path shortfall (`SIMPLICITY_*` in [`recommendation.ts`](../../src/utils/glide-path/recommendation.ts)). With a bequest weight (direct engine calls only; the app fixes θ = 0), the gate still compares spending CE, not welfare CE. The bequest already shapes both allocations through the objective, and welfare CE is unstable for well-funded plans: it inverts u near the CRRA bound, so a 0.1% spending-CE gap can show as a 4–5% welfare-CE gap.
+**Simplicity rule (web app).** The app recommends the constant weight unless the glide beats it by more than 1% on CE income or by more than 1 point on shortfall (`SIMPLICITY_*` in [`recommendation.ts`](../../src/utils/glide-path/recommendation.ts)). With a bequest weight (direct engine calls only; the app fixes θ = 0), the gate still compares spending CE, not welfare CE, which swings widely on tiny differences when a plan is well funded.
 
-The 1% gate sits above Monte Carlo noise (~0.3%) and at the top of the glide's usual out-of-sample edge (≤ ~1%; §2e), so the glide is recommended only when it beats the constant by more than it usually does. Across 72 input combinations the largest glide edge was 1.7%, and the same plan's CE moved by up to 2.3% between simulation seeds. Every threshold of 2% or more gave the same seed-stable picks. At 1%, combinations with an edge of 1–1.7% get the glide, and near the gate the pick can change with the seed. The default plan under iid is such a case: its glide edge is 0.9% at the app's first seed (constant shown) and 1.3% at the next (glide shown). The constant never added more than 0.3pp of full-path shortfall (calibration notes in the source). The Python CLI has no simplicity rule; it flags the constant weight when its CE beats the glide's by more than 5%. Both always report the raw optimized glide.
+The 1% gate was checked on 96 plans: both return modes; withdrawal rates of 3%, 3.5%, 4% and 5%; limits 0/0, 15/20 and 90/200; γ 3 and 6; guaranteed income $20k and $40k; two seeds each.
 
-**Overfunded plans and ties.** When θ = 0 and every constant weight on the selection sample delivers the target (CE within 0.5% and shortfall under 0.5%), both engines flag the plan as overfunded: the allocation does not change income. Ties among equally good weights (exact or within 1e-12) go to the middle of the tied range, for the optimizer's starting weight and for the best constant weight; a first-wins rule would report 0% equity, a corner the objective did not choose.
+- **Historical sequences:** the glide's edge was at most 0.5%, so the constant weight is always recommended.
+- **iid, fixed withdrawals:** the edge was 0.3–5.2% (median 1.5%), so the glide usually wins. With 15/20 limits the median edge was 0.2% (at most 3.7%), and with 90/200 at most 0.1%.
+- **Noise:** changing the seed moved a plan's CE by up to 1.2%, but the glide's edge by at most 0.25 points, because both allocations share the same paths. 2 of the 96 picks changed with the seed.
 
-**What the app reports.** For each allocation: CE income, drawdown-only and full-path shortfall, the median money left at the end, and the year-1 portfolio draw as a share of that allocation's median retirement balance. When the optimized glide is a single weight (common with flexible spending and tightly funded plans) it is the constant allocation, and the app shows it once. The app states no preference and shows both allocations side by side when the preferred one has a drawdown-only shortfall of 15% or more, or a full-path shortfall of 30% or more; it notes slack when drawdown-only shortfall is under 5% (flexibility below 0.5 only, since shortfall is ~0 by construction above that). A "Test another simulation sample" button reruns the same plan on fresh paths to show how much of the result is Monte Carlo noise.
+The Python CLI has no simplicity rule; it flags the constant weight when its CE beats the glide's by more than 5%. Both always report the raw optimized glide.
+
+**Ties.** Weights that score exactly or almost exactly the same go to the middle of the tied range, for the optimizer's starting weight and for the best constant weight; a first-wins rule would report 0% equity, a corner the objective did not choose.
+
+**What the app reports.** For each allocation: CE income, median and bad-case income, shortfall, the median money left at the end, and the median balance at retirement with the first-year withdrawal it pays. When the optimized glide is a single weight (common with wide spending limits or high withdrawal rates) it is the constant allocation, and the app shows it once. When the preferred allocation has a shortfall of 15% or more, the app states no preference and shows both side by side. It says so when a few paths that run out pull CE income far below the median, which happens with large portfolios. A "Test another simulation sample" button reruns the same plan on fresh paths to show how much of the result is Monte Carlo noise.
 
 ### 1.6 Scope limits
 
-- **Guaranteed income is required.** Without it, a depleted year drives consumption to ~$0, where CRRA utility plunges toward −∞ and a handful of ruined paths decide the comparison. Raising the floor would invent income; scoring only surviving paths would make every γ agree. The app therefore requires ≥ $10,000 of guaranteed income; Python accepts zero, and its glide-versus-constant comparison is then inconclusive. A bridge is handled by the consumption floor in §1.1.
-- **Undetermined allocation.** With flex = 0, no bequest weight and guaranteed income at or above the target, the portfolio cannot change scored consumption, so every allocation ties. This holds with a bridge too, because of the bridge's consumption floor (§1.1). Both engines reject this input.
+- **Guaranteed income is required.** Without it, a depleted year drives consumption to ~$0, where CRRA utility plunges toward −∞ and a handful of ruined paths decide the comparison. Raising the floor would invent income; scoring only surviving paths would make every γ agree. The app therefore requires ≥ $10,000 of guaranteed income; Python accepts less and prints a warning: its schedule, the saving years included, then changes with the random seed, and the comparison with a constant weight is inconclusive. A bridge is handled by the consumption floor in §1.1.
+- **Large portfolios lean on the same tail.** With guaranteed income small next to the withdrawal, running out is a large percentage loss, and the few paths where it happens dominate CE.
+- **Undetermined allocation.** With no savings and no contributions there is nothing to withdraw, so every allocation ties. Both engines reject this input.
 - **Final retirement step.** With no bequest weight, the last step's allocation barely matters (the last year with 1-year steps, the last five years in the app). It is reported (the `end` column) but left out of the retirement slope and the tent whenever at least two earlier retirement steps exist; read it loosely.
 
 ---
 
 ## 2. Results under iid returns (the default)
 
-**In brief.** With independent yearly returns, rigid spenders get a bond tent whose depth depends mainly on how well funded the plan is. Flexible spenders hold 100% equity. The tent's shape is worth only about 1% of CE income over the best constant weight.
+**In brief.** With independent yearly returns, the best path is 100% equity until retirement. A household with fixed real withdrawals then drops to 30–40% equity and climbs back. How deep the drop goes depends on the withdrawal rate, and above all on how far spending may be cut: with wide limits there is no drop.
 
 `python3 -m analysis.glide_path.research` runs a per-age glide (1-year steps) on a 10pp grid with 8,000 optimization paths, scored on 60,000 independent paths.
 
@@ -208,7 +223,9 @@ The 1% gate sits above Monte Carlo noise (~0.3%) and at the top of the glide's u
 - `tent (age)`: the lowest equity within 15 years either side of retirement, and the age where it occurs (the same rule the app and CLI use; ties go to the retirement side);
 - `end`: final-year equity (read loosely, §1.6);
 - `BEFORE` / `AFTER`: the slope of the accumulation and retirement segments;
-- `CE income`, and `Shortfall` (full-path).
+- `CE income`, and `Shortfall`.
+
+Spending rules are named by their limits: **constant $** is 0/0, **15/20** a maximum 15% cut and 20% raise, **90/200** the widest limits.
 
 ### 2a. Safe-withdrawal-rate check
 
@@ -222,112 +239,147 @@ First, the familiar SWR framing: retirement only, constant dollar, the highest i
 
 The SWR-maximizing weight is 60–70%, and the curve is flat near the top (100% equity costs 0.06–0.15pp). A rising glide only ties the best constant weight, within 0.03pp: **no SWR premium under iid**. ERN's rising-glide effect needs valuation signals or mean reversion, which iid excludes.
 
-### 2b. Retirement-horizon sweep (30-year accumulation)
+The SWR counts only whether the money lasts. CE income also counts how early it runs out, which favours less equity at a given rate: at 4% for 30 years, the best constant retirement weight is 40% (§3b).
+
+### 2b. Retirement-horizon sweep (40-year accumulation)
 
 The default household (retiring at 65) with retirements of 30, 40 and 50 years, under each spending rule.
 
 | Spending | Ret. horizon | start | acc. avg | pre-ret | @ret | tent (age) | end | BEFORE | AFTER | CE income | Shortfall |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| constant $ | 30y | 100 | 85 | 60 | 60 | 60 (@65) | 80 | Falling | Rising | $48,859 | 15.6% |
-| constant $ | 40y | 100 | 95 | 80 | 70 | 70 (@65) | 100 | Falling | Rising | $43,385 | 22.6% |
-| constant $ | 50y | 100 | 99 | 100 | 80 | 80 (@65) | 100 | Flat | Falling | $40,181 | 27.0% |
-| semi-flex 50% | 30y | 100 | 97 | 90 | 80 | 80 (@65) | 100 | Flat | Rising | $59,949 | 3.6% |
-| semi-flex 50% | 40y | 100 | 96 | 80 | 80 | 70 (@69) | 100 | Falling | Rising | $55,229 | 8.8% |
-| semi-flex 50% | 50y | 100 | 97 | 80 | 80 | 80 (@65) | 100 | Falling | Rising | $50,872 | 14.4% |
-| flexible 100% | 30y | 100 | 100 | 100 | 100 | 100 (@65) | 100 | Flat | Flat | $58,569 | 0.0% |
-| flexible 100% | 40y | 100 | 100 | 100 | 100 | 100 (@65) | 100 | Flat | Flat | $57,486 | 0.0% |
-| flexible 100% | 50y | 100 | 100 | 100 | 100 | 100 (@65) | 100 | Flat | Flat | $56,564 | 0.0% |
+| constant $ | 30y | 100 | 100 | 100 | 40 | 30 (@66) | 90 | Flat | Rising | $52,309 | 12.1% |
+| constant $ | 40y | 100 | 100 | 100 | 60 | 50 (@66) | 100 | Flat | Rising | $44,704 | 28.9% |
+| constant $ | 50y | 100 | 100 | 100 | 70 | 70 (@65) | 100 | Flat | Rising | $40,064 | 37.0% |
+| 15/20 | 30y | 100 | 100 | 100 | 70 | 60 (@66) | 100 | Flat | Rising | $53,383 | 4.5% |
+| 15/20 | 40y | 100 | 100 | 100 | 60 | 60 (@65) | 50 | Flat | Rising | $49,188 | 15.6% |
+| 15/20 | 50y | 100 | 100 | 100 | 80 | 60 (@69) | 100 | Flat | Rising | $44,560 | 26.2% |
+| 90/200 | 30y | 100 | 100 | 100 | 100 | 100 (@65) | 100 | Flat | Flat | $52,428 | 0.0% |
+| 90/200 | 40y | 100 | 100 | 100 | 100 | 100 (@65) | 100 | Flat | Flat | $51,705 | 0.0% |
+| 90/200 | 50y | 100 | 100 | 100 | 100 | 100 (@65) | 100 | Flat | Flat | $51,095 | 0.0% |
 
-- **Constant dollar → a tent.** Equity averages 85–99% through accumulation, dips to a low at retirement (60% at 30 years, 70% at 40, 80% at 50), then rises. Rigid income costs shortfall risk (16–27%, rising with the horizon). Longer retirements need more growth, so their tent is shallower.
-- **Semi-flexible and flexible → ~100% throughout.** Accumulation averages 96–100%, and the tent is at most a dip to 70–80% (semi-flexible at every horizon; fully flexible holds 100% throughout). Their cost is income variability; shortfall is 0% for fully flexible spending and 4–14% for semi-flexible (rising with the horizon).
-- The CE gap between rule rows is **not** the value of flexibility; see §2f.
+- **Every rule saves at 100% equity** and changes only at retirement.
+- **Constant dollar → a sharp drop, then a climb.** Equity falls to 30% at 30 years, 50% at 40 and 70% at 50. A longer retirement at the same 4% needs more growth, so it holds more equity and still runs short more often (12%, 29%, 37%). A 40- or 50-year retirement calls for a lower rate as well as more equity (§2a).
+- **15/20 limits → a shallower drop,** to 60–80%, with about 40–70% of the constant-dollar shortfall.
+- **Widest limits → 100% throughout.** Shortfall is 0%; the cost is income that moves with the market.
 
 ### 2c. Accumulation-horizon sweep (30-year retirement)
 
-Start age stays 35; the retirement age moves to 55, 65 or 75, so the household saves for 20, 30 or 40 years. Constant dollar shown; semi-flexible and flexible average 97–100% through accumulation at every horizon, with dips to 80–90% around retirement or later (fully flexible only at 40 years).
+Start age stays 25; the retirement age moves to 45, 55 or 65, so the household saves for 20, 30 or 40 years. At 90/200 every row is 100% throughout.
 
 | Spending | Accum. years | start | acc. avg | pre-ret | @ret | tent (age) | end | BEFORE | AFTER | CE income | Shortfall |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| constant $ | 20y | 100 | 100 | 100 | 100 | 100 (@55) | 100 | Flat | Flat | $34,535 | 49.6% |
-| constant $ | 30y | 100 | 85 | 60 | 60 | 60 (@65) | 80 | Falling | Rising | $48,859 | 15.6% |
-| constant $ | 40y | 100 | 70 | 40 | 50 | 40 (@76) | 100 | Falling | Rising | $57,860 | 3.2% |
+| constant $ | 20y | 100 | 100 | 100 | 30 | 30 (@45) | 100 | Flat | Rising | $32,021 | 12.2% |
+| constant $ | 30y | 100 | 100 | 100 | 30 | 30 (@55) | 100 | Flat | Rising | $41,241 | 12.1% |
+| constant $ | 40y | 100 | 100 | 100 | 40 | 30 (@66) | 90 | Flat | Rising | $52,309 | 12.1% |
+| 15/20 | 20y | 100 | 100 | 100 | 100 | 90 (@51) | 100 | Flat | Flat | $32,157 | 6.7% |
+| 15/20 | 30y | 100 | 100 | 100 | 80 | 70 (@57) | 100 | Flat | Rising | $41,518 | 5.4% |
+| 15/20 | 40y | 100 | 100 | 100 | 70 | 60 (@66) | 100 | Flat | Rising | $53,383 | 4.5% |
 
-A longer accumulation acts as a funding lever. A 40-year saver is well funded for the $40k gap (3.2% shortfall): the optimum averages ~70% equity, is 40% in the year before retirement and bottoms at 40% just after. A 20-year saver is badly underfunded (49.6% shortfall) and holds 100% throughout.
+How long you save changes the income, not the constant-dollar path or its 12% shortfall. With 15/20 limits a smaller portfolio holds more equity: guaranteed income is then most of the total, so a 15% cut in withdrawals is a small cut in income.
 
-### 2d. Risk aversion (30y + 30y)
+### 2d. Risk aversion (40y + 30y)
 
-| Spending      | γ   | start | acc. avg | pre-ret | @ret | tent (age) | end | BEFORE  | AFTER  |
-| ------------- | --- | ----- | -------- | ------- | ---- | ---------- | --- | ------- | ------ |
-| constant $    | 2   | 100   | 85       | 60      | 60   | 60 (@65)   | 80  | Falling | Rising |
-| constant $    | 4   | 100   | 85       | 60      | 60   | 60 (@65)   | 80  | Falling | Rising |
-| constant $    | 8   | 100   | 85       | 60      | 60   | 60 (@65)   | 100 | Falling | Rising |
-| flexible 100% | 8   | 100   | 90       | 70      | 70   | 60 (@68)   | 80  | Falling | Rising |
+| Spending   | γ   | start | acc. avg | pre-ret | @ret | tent (age) | end | BEFORE  | AFTER   |
+| ---------- | --- | ----- | -------- | ------- | ---- | ---------- | --- | ------- | ------- |
+| constant $ | 2   | 100   | 100      | 100     | 40   | 30 (@66)   | 100 | Flat    | Rising  |
+| constant $ | 4   | 100   | 100      | 100     | 40   | 30 (@66)   | 90  | Flat    | Rising  |
+| constant $ | 8   | 100   | 89       | 70      | 40   | 30 (@66)   | 100 | Falling | Rising  |
+| 90/200     | 8   | 100   | 92       | 70      | 80   | 70 (@66)   | 90  | Falling | Falling |
 
-Flexible spending holds 100% throughout at γ = 2 and 4.
+At 90/200, γ = 2 and 4 hold 100% throughout.
 
-**Why γ doesn't move the constant-dollar tent.** With consumption capped at the target, ~96% of simulated retirement years sit exactly at the target and ~4% at the floor. Expected utility is then a constant minus (the utility gap between target and floor) × (expected discounted years at the floor). Any utility function therefore ranks allocations by those floor-years; γ only rescales the CE level.
-
-- The recommender's best constant weight is 80% for γ = 1, 2, 4 and 8. Scored under any one γ, the four γ-optimized glides differ by ≤ ~$10/yr (under 0.1% of CE) (`research_history --sections gamma`, 5-year steps).
-- The tent bottoms (60%, 60%, 60%) are identical across γ.
-- γ matters once spending flexes: fully flexible spending at γ = 8 averages 90% through accumulation and dips to 60% around retirement, against 100% at γ ≤ 4.
+- **γ does not move the constant-dollar path in retirement.** Once the first withdrawal is set, a retirement year pays either that amount or guaranteed income alone. Utility then depends on how many years are spent at the floor, and every γ wants fewer of them.
+- **γ moves the saving years,** because the size of the balance at retirement is a gamble on income itself. With 5-year steps, equity in the five years before retirement is 100% at γ = 4, 90–95% at 5, 80% at 6, 70–75% at 7 and 65–70% at 8, and it starts to fall at about 45 for γ = 8.
+- **It moves the best constant weight even more:** 100% at γ = 1 and 2, 90% at 4 and 50% at 8, since one weight has to serve both phases.
+- **Between γ = 1 and 4 the choice is worth nothing:** scored under any one γ, their optimized glides differ by at most $13 a year. Using the γ = 8 glide costs $822 at γ = 4 and $3,630 at γ = 1 (`research_history --sections gamma`).
 
 ### 2e. Is the glide shape worth anything? (out of sample)
 
-CE income ($/yr) on the evaluation sample, constant dollar. `100% saving, optimized retirement` holds 100% equity through accumulation, then the optimized retirement glide; `best constant` is picked on the separate selection sample (§1.5).
+CE income ($/yr) on the evaluation sample. `best constant` is picked on the separate selection sample (§1.5).
 
-| Ret. horizon | optimum | 100% saving, optimized retirement | 100% equity | best constant (w\*) | glide vs best constant |
+| Spending   | Ret. horizon | optimum | 100% equity | best constant (w\*) | glide vs best constant |
+| ---------- | ------------ | ------- | ----------- | ------------------- | ---------------------- |
+| constant $ | 30y          | $52,222 | $49,606     | $49,662 (90%)       | **+$2,560** (5.2%)     |
+| constant $ | 40y          | $44,626 | $43,676     | $43,676 (100%)      | **+$950** (2.2%)       |
+| constant $ | 50y          | $39,979 | $39,752     | $39,752 (100%)      | **+$227** (0.6%)       |
+| 15/20      | 30y          | $53,312 | $52,620     | $52,620 (100%)      | **+$692** (1.3%)       |
+| 15/20      | 40y          | $49,088 | $47,945     | $47,945 (100%)      | **+$1,143** (2.4%)     |
+| 15/20      | 50y          | $44,447 | $43,951     | $43,951 (100%)      | **+$496** (1.1%)       |
+| 90/200     | any          | —       | —           | 100%                | $0                     |
+
+- **The value is in the switch at retirement, not in the shape after it.** One lifetime weight has to compromise between saving years that want 100% and retirement years that want about 40%. Holding 100% until 65 and a constant weight after it gives:
+
+  | Retirement weight | CE income | Shortfall |
+  | ----------------- | --------- | --------- |
+  | 30%               | $51,697   | 16.0%     |
+  | 40%               | $51,980   | 13.6%     |
+  | 50%               | $51,924   | 12.6%     |
+  | 60%               | $51,698   | 12.1%     |
+  | optimized glide   | $52,206   | 12.4%     |
+
+  The best of these gets 91% of the glide's gain over a constant 90% ($49,667), and anything from 30% to 60% is within 1% of the glide.
+
+- **Within retirement, shape is worth little.** For a household that has already retired, the glide beats the best constant weight by 0.6% ($316; §3b). This matches [Estrada's](https://doi.org/10.3905/jpm.2014.40.4.052) "glidepath illusion": in his historical tests, lifecycle glide paths do no better than a well-chosen fixed mix.
+
+### 2f. Withdrawal rate, spending limits and guaranteed income
+
+`research_history --sections withdrawal` (default household, 5-year steps). `Path` is the equity weight in each five-year step from 65; it is 100% before 65 in every row.
+
+**Withdrawal rate (constant dollars, iid).**
+
+| Rate | Path from 65            | Best constant | CE income | Glide's edge   | Shortfall |
+| ---- | ----------------------- | ------------- | --------- | -------------- | --------- |
+| 2%   | 45/20/100/100/100/100   | 100%          | $38,941   | +$12 (0.0%)    | 0.0%      |
+| 2.5% | 10/30/20/50/80/20       | 100%          | $43,162   | +$110 (0.3%)   | 0.0%      |
+| 3%   | 20/20/30/40/40/100      | 100%          | $47,267   | +$554 (1.2%)   | 0.5%      |
+| 3.5% | 30/30/40/55/70/95       | 100%          | $50,878   | +$1,676 (3.4%) | 3.4%      |
+| 4%   | 30/40/50/70/95/100      | 90%           | $52,269   | +$2,574 (5.2%) | 12.3%     |
+| 4.5% | 45/60/70/100/100/100    | 80%           | $49,869   | +$1,844 (3.8%) | 24.2%     |
+| 5%   | 60/75/90/100/100/100    | 90%           | $45,442   | +$859 (1.9%)   | 36.9%     |
+| 6%   | 100/100/100/100/100/100 | 100%          | $37,686   | $0             | 56.0%     |
+
+- **A higher rate wants more equity in retirement.** At 3% almost any mix lasts, so bonds are enough. At 6% only strong markets can fund the plan.
+- **CE peaks at about 4%.** Below it the household leaves money unspent; above it the years at guaranteed income alone cost more than the extra spending adds.
+- **Why the app stops at 3%.** Below it the portfolio almost never runs out, so the allocation in retirement hardly changes income: the glide's edge is 0.0–0.3% and the path jumps around (10/30/20/50/80/20 at 2.5%).
+
+**Spending limits (4%, iid).**
+
+| Max cut / raise | Path from 65 | Best constant | CE income | Glide's edge | Shortfall |
 | --- | --- | --- | --- | --- | --- |
-| 30y | $48,900 | $48,343 | $48,211 | $48,441 (80%) | **+$459** |
-| 40y | $43,319 | $43,261 | $43,228 | $43,228 (100%) | **+$91** |
-| 50y | $40,103 | $40,110 | $40,111 | $40,111 (100%) | **−$8** |
+| 0% / 0% | 30/40/50/70/95/100 | 90% | $52,269 | +$2,574 (5.2%) | 12.3% |
+| 15% / 0% | 50/55/65/85/95/100 | 100% | $52,278 | +$1,139 (2.2%) | 3.5% |
+| 15% / 20% | 70/70/80/100/100/100 | 100% | $53,335 | +$704 (1.3%) | 4.5% |
+| 30% / 20% | 85/95/100/100/100/100 | 100% | $52,879 | +$66 (0.1%) | 2.1% |
+| 90% / 200% | 100/100/100/100/100/100 | 100% | $52,406 | $0 | 0.0% |
 
-For semi-flexible and flexible spending the best constant weight is 100% at every horizon, and the glide's edge is −$21 to +$48 (noise).
+- **The cut limit removes the shortfall; the raise adds the income.** Each lifts equity at 65 by 20 points. With a 15% cut the household absorbs part of a bad market in its spending, so the portfolio no longer has to. With a 20% raise it also gains from good markets, which is where nearly all of the CE gain comes from.
+- **Flexibility changes the mix more than the welfare.** CE is within 2% across the table: fewer shortfalls are paid for with more frequent cuts.
 
-- **Shape:** the glide adds ≤ ~$460/yr (~0.9%) for constant dollar at 30 years, nothing measurable at longer horizons, and ≤ ~$50 (~0.1%) once spending flexes. This matches [Estrada's](https://doi.org/10.3905/jpm.2014.40.4.052) "glidepath illusion": in his historical tests, lifecycle glide paths do no better than a well-chosen fixed mix.
-- **Level:** the optimum beats 100% equity by up to $690/yr (1.4%) at 30 years, $90 at 40 and nothing at 50. Holding 100% through accumulation costs ~$560/yr at 30 years and less at longer horizons ($60 at 40, nothing at 50).
+**Guaranteed income (4%, constant dollars, iid).**
 
-### 2f. Funding level and the value of flexibility
+| Guaranteed income | Path from 65        | Best constant | CE income | Glide's edge   |
+| ----------------- | ------------------- | ------------- | --------- | -------------- |
+| $10,000           | 30/40/55/65/100/100 | 60%           | $36,017   | +$2,334 (6.9%) |
+| $20,000           | 30/40/50/70/95/100  | 90%           | $52,269   | +$2,574 (5.2%) |
+| $40,000           | 30/40/55/65/100/100 | 100%          | $76,331   | +$1,450 (1.9%) |
 
-`research_history --sections funding` (5-year steps).
+Guaranteed income barely moves the path, for the reason in §2d: in retirement the goal is fewer depleted years at any floor. It moves the best constant weight a lot, because more guaranteed income makes the gamble on the balance at retirement easier to bear.
 
-**Funding level sets the iid tent.** Constant dollar; "gap ÷ balance" is the first-year withdrawal as a share of the median retirement balance.
-
-| savings / contribution | gap ÷ balance | tent | best constant | CE      | full-path shortfall |
-| ---------------------- | ------------- | ---- | ------------- | ------- | ------------------- |
-| $300k / $30k           | 1.9%          | 30%  | 30%           | $59,961 | 0.1%                |
-| $200k / $20k           | 2.6%          | 40%  | 50%           | $58,244 | 3.0%                |
-| $200k / $15k           | 3.0%          | 50%  | 65%           | $54,520 | 7.7%                |
-| $150k / $15k           | 3.2%          | 55%  | 70%           | $52,029 | 11.0%               |
-| $100k / $15k (default) | 3.5%          | 60%  | 80%           | $48,804 | 15.6%               |
-| $120k / $12k           | 3.8%          | 70%  | 100%          | $45,329 | 20.4%               |
-| $100k / $10k           | 4.3%          | 90%  | 100%          | $40,219 | 29.9%               |
-
-A spender capped at the target gains nothing from extra wealth (with no bequest weight) but loses heavily from shortfalls. The more overfunded the plan, the more the optimizer protects the floor.
-
-**Compare spending rules at the same spending level.** At 4%, the flexible rule's first-year draw is ~$49k (4% of its ~$1.23M median balance), about 1.2× the constant rule's $40k. About a third of §2b's CE gap is therefore **spending more**; the rest is spending flexibly. The matched-draw rows set the rate to 3.24%, which gives the same $40k first-year draw.
-
-| Rule                      | Withdrawal rate | Year-1 draw | CE      |
-| ------------------------- | --------------- | ----------- | ------- |
-| constant dollar (default) | —               | $40,000     | $48,804 |
-| flexible at 4%            | 4.00%           | $49,389     | $58,468 |
-| flexible, matched draw    | 3.24%           | $40,000     | $55,135 |
-| semi-flex, matched draw   | 3.24%           | $40,000     | $58,196 |
-
-At a matched draw, flexibility is worth **+$6.3k to +$9.4k/yr**. If each rule also picks its own best spending level, the gap widens: constant dollar peaks at $49.7k CE (at a $55k target, below the $60k default), flexible at $61.6k (a 6% rate). Flexibility lets the household spend wealth that a rigid plan must keep as a buffer.
+**Under forward-block** the same sweeps give a best constant weight of 100% in every row, and the glide's edge is at most $169 (0.5%).
 
 ---
 
 ## 3. Results under historical sequencing (forward-block)
 
-**In brief.** History has three features iid drops. In order of how much they matter: long nominal bonds had their worst years and decades at the same time as stocks, in wars and inflations (**timing**); their bad years came in runs (**persistence**); and some years were extreme (**extreme years**), which matters only because of when they came. Keep these, at the same forward-looking averages, and the bond tent largely disappears: the optimum becomes ~100% equity. CE rises 2% at 30 years and 4–5% at 40–50.
+**In brief.** History has three features iid drops: long nominal bonds had many of their worst years at the same time as stocks (**timing**); their bad years came in runs (**persistence**); and some years were extreme (**extreme years**). At a 4% withdrawal, timing and extreme years barely matter one year at a time; runs of bad bond years matter more. Together, as long spells of inflation and war in which both assets lost, they lift the best constant weight for a retiree from 40–45% equity to 90%. Before retirement both models already hold 100%, so over a whole life the optimum becomes ~100% equity throughout.
 
 ### What history adds to iid
 
-Forward-block replays JST single-country sequences, rescaled to iid's forward return levels, with stocks and bonds from the same country and year. iid already matches history's average stock/bond correlation (0.30 against 0.29). Three features differ, in order of how much they move the answer (§3b, §4a):
+Forward-block replays JST single-country sequences, rescaled to iid's forward return levels, with stocks and bonds from the same country and year. iid already matches history's average stock/bond correlation (0.30 against 0.29). Three features differ:
 
 1. **Timing: bonds' bad years came with stocks'.** 37% of the bond's worst 10% of years were also among stocks' worst 10%. Unrelated assets would give 10%, and a normal pair with the same 0.29 correlation 21%. 70 of these 81 years fall in four decades: the 1910s, 1920s, 1940s and 1970s, the world wars and the great inflations. Over decades the link is tighter: the two assets' 10-year returns correlate 0.42, against 0.29 year to year.
 2. **Persistence: bad years came in runs.** Measured by the **variance ratio** (how widely q-year returns spread compared with independent years). Long bonds: VR(10y) ≈ 2.7, so bad years cluster into bad decades and the 10-year spread is about 1.6× the iid spread. Over the full sample two-thirds of this comes from inflation; after 1950, about half comes from the interest-rate cycle (§4b). Equities lean slightly the other way, toward mean reversion: VR(10y) ≈ 0.91, a 10-year spread about 0.95× the iid spread, a modest effect.
-3. **Extreme years: some years moved far more than a normal distribution allows.** Rescaled bonds have a long left tail from hyperinflations (worst year −8.6 s.d.); rescaled equity is right-skewed. On their own, extreme years matter little (§3b).
+3. **Extreme years: some years moved far more than a normal distribution allows.** Rescaled bonds have a long left tail from hyperinflations (worst year −8.6 s.d.); rescaled equity is right-skewed. On their own, extreme years matter little at a 4% withdrawal (§3b).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/variance-ratio-dark.svg">
@@ -336,7 +388,7 @@ Forward-block replays JST single-country sequences, rescaled to iid's forward re
 
 _Figure 1. Persistence (feature 2). The coloured band is ±1 standard deviation of the cumulative real return after each number of years held, in units of the one-year standard deviation. The dashed band is the iid value, ±√years. VR < 1 pulls the band inside (mean reversion); VR > 1 pushes it outside (persistence). Thin lines are 40 random actual 10-year windows from the pooled history._
 
-Why this matters: the bond leg is the part of a retirement plan meant to be safe. In history it failed when it was needed, because its worst years and decades came in the same wars and inflations as stocks'. VR(10) measures each asset on its own, so it cannot show this; the timing is what matters most.
+Why this matters: the bond leg is the part of a retirement plan meant to be safe. In history it failed when it was needed, and for years at a time, because its worst years and decades came in the same wars and inflations as stocks'. VR(10) measures each asset on its own, so it cannot show the overlap.
 
 Each block is a run of consecutive real years, stocks and bonds together, so timing and persistence survive in full over a few years and partly over a decade (a 10-year window lies inside one 10-year-average block only ~40% of the time):
 
@@ -347,88 +399,82 @@ Each block is a run of consecutive real years, stocks and bonds together, so tim
 
 _Figure 2. One simulated 40-year path from the stationary block bootstrap. Within a block, years follow in historical order, for stocks and bonds together; at each boundary the path jumps to a random country and year. The engine applies this to the rescaled series._
 
-### 3a. The tent largely disappears
+### 3a. The drop at retirement shrinks and stops mattering
 
-The product engine (`recommend_glide_path`, forward-block), 1-year steps, 5pp grid, 15,000 paths, γ = 4, 30-year accumulation. Columns as in §2:
+The product engine (`recommend_glide_path`, forward-block), 1-year steps, 5pp grid, 15,000 paths, γ = 4, 40-year accumulation. Columns as in §2:
 
-| Spending | Ret. horizon | start | acc. avg | pre-ret | @ret | tent (age) | end | BEFORE | AFTER | CE income | Shortfall |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| constant $ | 30y | 100 | 100 | 100 | 100 | 90 (@67) | 100 | Flat | Flat | $49,929 | 11.7% |
-| constant $ | 40y | 100 | 100 | 100 | 100 | 100 (@65) | 100 | Flat | Flat | $45,236 | 17.8% |
-| constant $ | 50y | 100 | 100 | 100 | 100 | 100 (@65) | 100 | Flat | Falling | $42,091 | 22.6% |
-| semi-flex 50% | 30y | 100 | 100 | 100 | 100 | 100 (@65) | 20 | Flat | Flat | $61,043 | 2.9% |
-| flexible 100% | 30y | 100 | 100 | 100 | 100 | 100 (@65) | 100 | Flat | Flat | $60,135 | 0.0% |
+| Spending | Ret. horizon | start | acc. avg | pre-ret | @ret | tent (age) | end | CE income | Shortfall | Edge over constant 100% |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| constant $ | 30y | 100 | 100 | 100 | 85 | 60 (@66) | 100 | $51,097 | 10.7% | +$70 |
+| constant $ | 40y | 100 | 100 | 100 | 85 | 70 (@66) | 95 | $45,621 | 22.1% | +$64 |
+| constant $ | 50y | 100 | 100 | 100 | 95 | 85 (@66) | 100 | $41,534 | 31.4% | +$19 |
+| 15/20 | 30y | 100 | 100 | 100 | 100 | 85 (@66) | 100 | $53,572 | 5.4% | −$9 |
+| 15/20 | 40y | 100 | 100 | 100 | 95 | 75 (@66) | 100 | $49,661 | 12.8% | +$1 |
+| 15/20 | 50y | 100 | 100 | 100 | 100 | 80 (@66) | 100 | $45,955 | 20.6% | +$7 |
+| 90/200 | 30y | 100 | 100 | 100 | 100 | 100 (@65) | 100 | $53,766 | 0.0% | $0 |
 
-Out of sample the best constant weight is 100% in every row, and the glide's edge over it is −$27 to $0/yr (noise). Compared with iid, constant-dollar accumulation stays at ~100% instead of averaging 85–99%, and the dip is 90–100% instead of 60–80%. CE is 2.2%, 4.3% and 4.8% higher at 30, 40 and 50 years ($49.9k vs $48.9k, $45.2k vs $43.4k, $42.1k vs $40.2k). This reproduces ACO's flat 100% on our own capital-market assumptions.
+The best constant weight is 100% in every row. With fixed withdrawals the glide still dips just after retirement, but at 30 years it is back at 80% by age 68, and the dip is worth at most $70 a year (0.1%). Compared with iid, constant-dollar CE is 2% lower at 30 years and 2–4% higher at 40 and 50. This reproduces ACO's flat 100% on our own capital-market assumptions.
 
 ### 3b. What drives the flip
 
-`research_history --sections matrix blocks channels` (constant dollar, 30y + 30y, 5-year steps; best constant weight per cell).
+**Measured on retirement only.** Over a whole life the best constant weight is 85–100% in every cell below except raw historical-iid pooled (65%), because the saving years want stocks whatever bonds do. That hides what the bonds change. From here to §4 the household has therefore already retired: age 65, $1M, $40,000 in the first year (4%), constant dollars, $20k guaranteed, 30 years, 5-year steps. A 3% withdrawal ($30,000) is the low-rate check.
 
-**Not pooling.** Best constant weight by dataset (CE where reported):
+`research_history --sections matrix blocks channels`; best constant weight per cell.
 
-| Return model                                            | pooled        | world         |
-| ------------------------------------------------------- | ------------- | ------------- |
-| forward-block (forward levels, historical sequencing)   | 100% ($50.0k) | 100% ($49.4k) |
-| raw historical-block (historical levels and sequencing) | 95% ($40.2k)  | 100%          |
+**Not pooling.** Best constant weight by dataset (CE in brackets):
 
-iid-mc gives 80%. Forward-block reaches 100% on either dataset, so pooling is not the driver. Pooling matters only for raw history, where single-country disasters hit at full size; the forward rescale shrinks them to forward volatility.
+| Return model                                            | pooled       | world         |
+| ------------------------------------------------------- | ------------ | ------------- |
+| forward-block (forward levels, historical sequencing)   | 90% ($53.2k) | 100% ($52.4k) |
+| raw historical-block (historical levels and sequencing) | 70% ($43.5k) | 100% ($56.4k) |
+| raw historical-iid (historical levels, no sequencing)   | 50% ($45.4k) | 55% ($56.8k)  |
 
-**Multi-year sequencing is not what flips it at the default plan.** By mean block length: 1y → 95%, 3y–40y → 100%. A 1-year mean block is nearly the same as drawing history's years one at a time (cell c below: 100%).
+iid-mc gives 40% ($55.4k). Sequencing raises the weight on either dataset, so pooling is not the driver. Dropping Germany, Japan and the two world-war decades (1914–23, 1939–48) leaves forward-block at 70%.
 
-**Timing does most of it, through the worst years.** Forward-block differs from iid in four ingredients at once: timing, bond persistence, equity persistence and extreme years. The stock/bond correlation is about the same in both (0.30 vs 0.29). The `channels` section switches the ingredients on one at a time, with each asset's forward mean and volatility held fixed. Columns follow §3's order of importance:
+**Multi-year sequencing does most of it.** By mean block length, forward-block pooled: 1y → 50%, 3y → 70%, 5y → 80%, 10y → 90%, 20y and 40y → 95%. A 1-year mean block is nearly the same as drawing history's years one at a time (cell c below: 50%).
+
+**Which feature.** Forward-block differs from iid in four ingredients at once: timing, bond persistence, equity persistence and extreme years. The stock/bond correlation is about the same in both (0.30 vs 0.29). The `channels` section switches the ingredients on one at a time, with each asset's forward mean and volatility held fixed:
 
 - **Timing (worst together):** the share of the bond's worst 10% of years that were also stocks' worst 10%. Unrelated assets give 10% and normal returns at this correlation about 21% (the b cells' samples happen to give 24–25%); history gives 37%.
 - **Persistence:** VR(10y), 1 whenever years are drawn independently of the year before.
 - **Extreme years:** whether each year's size comes from history, extremes included, or from a normal distribution.
 
-| Cell | Returns drawn | Timing (worst together) | Stock/bond corr. | Bond VR(10y) | Equity VR(10y) | Extreme years | Best constant |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| a | The app's engine (iid-mc): each mix's return drawn fresh every year from the curve's return and volatility for that mix | normal (≈21%) | 0.30 | 1 | 1 | no | 80% |
-| b1 | A pool of 2,212 normal years (history's count), stock and bond drawn separately at the curve's correlation, then drawn one at a time like c | normal (25%) | 0.30 | 1 | 1 | no | 85% |
-| b2 | As b1, at history's correlation | normal (24%) | 0.29 | 1 | 1 | no | 85% |
-| c | History's years drawn one at a time at random, stock and bond from the same year | **history's (37%)** | 0.29 | 1 | 1 | **yes** | 100% |
-| c1 | As c, but history's stock and bond years re-paired as in b2: extremes without the timing | normal (24%) | 0.29 | 1 | 1 | **yes** | 85% |
-| c2 | As c, but each year resized to a normal draw: timing without the extremes | **history's (37%)** | 0.33 | 1 | 1 | no | 90% |
-| d | Stocks in historical blocks, bond years shuffled | none (~10%) | ≈0 | 1 | **0.91** | yes | 70% |
-| e | Bonds in historical blocks, stock years shuffled | none (~10%) | ≈0 | **2.66** | 1 | yes | 80% |
-| f | Full forward-block: both assets in the same historical blocks | **history's (37%)** | 0.29 | **2.66** | **0.91** | yes | 100% |
+| Cell | Returns drawn | Timing (worst together) | Stock/bond corr. | Bond VR(10y) | Equity VR(10y) | Extreme years | Best constant, 4% | Best constant, 3% |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| a | The app's engine (iid-mc): each mix's return drawn fresh every year from the curve's return and volatility for that mix | normal (≈21%) | 0.30 | 1 | 1 | no | 40% | 30% |
+| b1 | A pool of 2,212 normal years (history's count), stock and bond drawn separately at the curve's correlation, then drawn one at a time like c | normal (25%) | 0.30 | 1 | 1 | no | 45% | 25% |
+| b2 | As b1, at history's correlation | normal (24%) | 0.29 | 1 | 1 | no | 45% | 25% |
+| c | History's years drawn one at a time at random, stock and bond from the same year | **history's (37%)** | 0.29 | 1 | 1 | **yes** | 50% | 40% |
+| c1 | As c, but history's stock and bond years re-paired as in b2: extremes without the timing | normal (24%) | 0.29 | 1 | 1 | **yes** | 50% | 40% |
+| c2 | As c, but each year resized to a normal draw: timing without the extremes | **history's (37%)** | 0.33 | 1 | 1 | no | 45% | 25% |
+| d | Stocks in historical blocks, bond years shuffled | none (~10%) | ≈0 | 1 | **0.91** | yes | 45% | 35% |
+| e | Bonds in historical blocks, stock years shuffled | none (~10%) | ≈0 | **2.66** | 1 | yes | 65% | 65% |
+| f | Full forward-block: both assets in the same historical blocks | **history's (37%)** | 0.29 | **2.66** | **0.91** | yes | **90%** | **75%** |
 
-- **a → b1: engine check.** b1 puts normal returns through the same machinery as cells c–f: two separate assets, a fixed pool of years drawn at random. It gives 85% against the app engine's 80%, one grid step apart (CE within 0.2%), so the machinery itself barely matters and later cells can be compared with b1.
-- **b1 → b2: correlation.** The curve's correlation (0.30) is now almost history's (0.29), so this step changes nothing: 85%. Their simulated samples realize 0.32–0.33, about c2's 0.33, so c2's gain over b2 is not a correlation effect.
-- **b2 → c: history's own years.** The optimum moves to 100%, and two things change at once. The timing: 37% of the bond's worst years are also stocks', against 24% in b2. The extreme years: rescaled bonds have a long left tail from hyperinflations (skew −1.06, excess kurtosis 11, worst year −8.6 s.d.), and rescaled equity is right-skewed (+0.85).
-- **c1, c2: extreme years matter only through their timing.**
-  - c1, the extreme sizes without the timing: 85%, no change from iid. A bond crash in an ordinary year for stocks costs little.
-  - c2, the timing without the extreme sizes: 90%.
-  - Both together (c), history's extreme years landing in stocks' bad years: 100%.
-- **c → d, c → e: breaking the timing.** Keeping one asset's order while shuffling the other's years breaks the timing between them (correlation ≈0), which by itself favours bonds. With equity sequenced, the optimum falls to 70%: lost timing plus history's short-run equity momentum (VR(2y) ≈ 1.1). With bonds sequenced it is 80%: persistent bonds without the timing do not reach 100% either.
-- **c → f: persistence on top.** Blocks add persistence and the decade-scale timing (10-year correlation 0.42). At the default plan this changes nothing, since c is already at 100%. Better funded, it decides (next table).
+- **a → b1: engine check.** b1 puts normal returns through the same machinery as cells c–f: two separate assets, a fixed pool of years drawn at random. It gives 45% against the app engine's 40%, one grid step apart (CE within 0.3%), so the machinery barely matters and later cells can be compared with b1.
+- **b1 → b2: correlation.** The curve's correlation (0.30) is almost history's (0.29), so this step changes nothing.
+- **c, c1, c2: one bad year at a time, history is little worse than iid.** With years drawn independently, history's timing alone (c2) changes nothing, and its extreme years (c1, c) add 5pp at 4% and 15pp at 3%. A single year in which both assets crash is survivable when the next year is a fresh draw.
+- **d: equity persistence does not matter** (45%).
+- **e: bond runs matter on their own.** Persistent bonds unrelated to stocks move the answer to 65%.
+- **f: runs plus timing matter most.** When the runs keep their place in history, so that stocks lose in the same spells, the answer is 90%.
 
-The same cells at the better-funded plans of §2f (`--savings 200000 --contrib 15000`, or `--contrib 20000`), best constant weight:
-
-| Plan | b2: neither | c1: extremes only | c2: timing only | c: both | f: both + persistence |
-| --- | --- | --- | --- | --- | --- |
-| default $100k / $15k | 85% | 85% | 90% | 100% | 100% |
-| $200k / $15k | 65% | 70% | 70% | 80% | 100% |
-| $200k / $20k | 50% | 55% | 55% | 65% | 100% |
-
-**The ranking.** §4a runs the same test on the bond alone, adding history's features to a simulated bond one at a time at two funding levels. Timing moves the answer most (+13.5pp of equity at the default, +33.5pp overfunded), persistence next (+4.5pp, +16pp) and the bond's own extreme years least (−1pp, +2.5pp). Cells c1 and c2 agree: the extreme years matter only because they came in stocks' bad years.
+At a 3.5% withdrawal the cells fall in between (b2 35%, c 45%, e 65%, f 80%). §4a adds the same features to the bond alone, in a different order, and agrees.
 
 ### 3c. Era and country cuts
 
-Each cut restricts the history before rescaling, so the return levels stay fixed and only history's patterns change. Timing (worst together) is the measure of §3b. VRs are on arithmetic returns (what the engine samples). Bills (short-term government paper) are shown for comparison.
+Each cut restricts the history before rescaling, so the return levels stay fixed and only history's patterns change. Timing (worst together) is the measure of §3b. VRs are on arithmetic returns (what the engine samples). Bills (short-term government paper) are shown for comparison. Best constant weights are for the retirement-only plan of §3b.
 
-| History | Timing (worst together) | Stock/bond corr. | Bond VR(10y) | Equity VR(10y) | Bill VR(10y) | Best constant | Its CE gain over 100% |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| full 1871–2020 | 37% | 0.29 | 2.66 | 0.91 | 3.29 | 100% | — |
-| post-1950 | 26% | 0.24 | 2.21 | 0.91 | 4.97 | 100% | — |
-| ex Germany + Japan | 37% | 0.34 | 2.54 | 0.94 | 3.63 | 100% | — |
-| stable six¹ | 33% | 0.29 | 1.92 | 0.73 | 3.23 | 100% | — |
-| 1990–2020 | **6%** | **0.06** | **0.58** | 0.69 | 3.85 | **80%** | +0.9% |
+| History | Timing (worst together) | Stock/bond corr. | Bond VR(10y) | Equity VR(10y) | Bill VR(10y) | Best constant, 4% | Its CE gain over 100% | Best constant, 3% |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| full 1871–2020 | 37% | 0.29 | 2.66 | 0.91 | 3.29 | 90% | +0.1% | 75% |
+| post-1950 | 26% | 0.24 | 2.21 | 0.91 | 4.97 | 75% | +0.7% | 65% |
+| ex Germany + Japan | 37% | 0.34 | 2.54 | 0.94 | 3.63 | 90% | +0.1% | 70% |
+| stable six¹ | 33% | 0.29 | 1.92 | 0.73 | 3.23 | 70% | +1.1% | 45% |
+| 1990–2020 | **6%** | **0.06** | **0.58** | 0.69 | 3.85 | **35%** | +4.8% | 35% |
 
 ¹ USA, UK, Canada, Australia, Switzerland, Sweden. JST has no return data for Canada, so five countries contribute.
 
-**Is the bond persistence more than chance?** Short samples bias VR below 1 even when years are independent, so each cut's bond VR(10y) is compared with the same returns shuffled 300–1,000 times (mean and 5th–95th percentile). Shuffling within each country treats the 16 countries as independent. Where the panel is balanced (post-1950, 1990–2020), shuffling by common year applies the same reordering of calendar years to every country, which keeps their co-movement and gives the honest width.
+**Is the bond persistence more than chance?** Short samples bias VR below 1 even when years are independent, so each cut's bond VR(10y) is compared with the same returns shuffled 300–1,000 times (mean and 5th–95th percentile). Shuffling within each country treats the 16 countries as independent. Where the panel is balanced (post-1950, 1990–2020), shuffling by common year applies the same reordering of calendar years to every country, which keeps the countries moving together, so the range is realistic.
 
 | History            | Bond VR(10y) | Shuffled within each country | Shuffled by common year |
 | ------------------ | ------------ | ---------------------------- | ----------------------- |
@@ -438,64 +484,69 @@ Each cut restricts the history before rescaling, so the return levels stay fixed
 | stable six         | 1.92         | 0.96 [0.77, 1.19]            | —                       |
 | 1990–2020          | 0.58         | 0.82 [0.61, 1.08]            | 0.79 [0.44, 1.35]       |
 
-- **Not a disaster artifact.** Dropping Germany and Japan leaves the timing (37% worst together) and bond persistence (2.54 vs 2.66) about the same.
-- **Era-dependent for bonds.** In 1990–2020 bonds stopped falling in the same years as stocks (correlation 0.06; 6% of the bond's worst years were also stocks', below the 10% of unrelated assets), bond persistence disappears too, and the interior optimum returns. That is one 31-year regime (about three independent decades), and it ends before the 2021–22 inflation shock. §4b explains why.
+- **Not a German or Japanese artifact.** Dropping both leaves the timing (37% worst together), the bond persistence (2.54 vs 2.66) and the answer (90%) about the same. Dropping the world-war decades too lowers the answer to 70% (§3b), so wartime explains part of it.
+- **Era-dependent for bonds.** In 1990–2020 bonds stopped falling in the same years as stocks (correlation 0.06; 6% of the bond's worst years were also stocks', below the 10% of unrelated assets) and bond persistence disappears too. The best retirement weight is then 35%, close to iid's 40%. That is one 31-year regime (about three independent decades), and it ends before the 2021–22 inflation shock. §4b explains why.
 - **The 1990–2020 bond VR is consistent with independent years, not evidence of mean reversion.** 0.58 sits at the 2nd percentile of the within-country shuffle but only the ~23rd of the common-year shuffle, because the 16 countries' bond markets moved together. It is below 1 in all 16 countries (0.13–0.86) and in every nearby window (0.41–0.74 for 1980/1985/1995 starts or 2010/2015 ends), so the loss of persistence is robust; the reversion beyond iid is not. The full-history and post-1950 persistence (2.66, 2.21) lie far outside either shuffle's range.
-- **The ~80% optimum comes from timing, not sequencing.** Drawing the same 1990–2020 years independently instead of in blocks still gives 70% (`--sections era-seq`); block sequencing only flattens the curve (100% costs ~0.9% of CE with blocks, ~2.7% without). In the full history the optimum is 100% either way, but sequencing widens 100%'s lead over 90% from $0.1k to $0.6k.
+- **Block sequencing matters only where there are bad runs.** Drawing the same years independently instead of in blocks (`--sections era-seq`) lowers the full-history answer from 90% to 50%, and leaves 1990–2020 at 40% either way (10pp grid).
 - **Bills stay persistent in every era** (VR 3.2–5.0), through lagging inflation in the long samples and the policy-rate cycle in 1990–2020 (§4b). Short duration removes neither.
 
 ### 3d. Welfare regret across regimes (robustness check)
 
-A weight's **regret** in a regime is that regime's best constant CE minus the weight's CE; **maximum regret** is the most it could cost if you don't know which regime is true. `research_history --sections regret` (constant dollar, 30y + 30y); cells in $/yr of CE income:
+A weight's **regret** in a regime is that regime's best constant CE minus the weight's CE; **maximum regret** is the most it could cost if you don't know which regime is true. `research_history --sections regret`, retirement-only at 4%; cells in $/yr of CE income:
 
-| Regime (forward-block unless noted) | best weight | 60%   | 70%   | 80%   | 90% | 100%    |
-| ----------------------------------- | ----------- | ----- | ----- | ----- | --- | ------- |
-| full 1871–2020                      | 100%        | 4,204 | 2,674 | 1,480 | 612 | 0       |
-| post-1950                           | 100%        | 3,633 | 2,267 | 1,238 | 494 | 0       |
-| ex Germany + Japan                  | 100%        | 4,043 | 2,593 | 1,447 | 597 | 0       |
-| stable six                          | 100%        | 3,339 | 1,837 | 852   | 275 | 0       |
-| 1990–2020                           | 80%         | 604   | 109   | 0     | 143 | 477     |
-| iid-mc                              | 80%         | 858   | 239   | 0     | 70  | 232     |
-| **max regret**                      |             | 4,204 | 2,674 | 1,480 | 612 | **477** |
+| Regime (forward-block unless noted) | best weight | 40% | 50% | 60% | 70% | 80% | 90% | 100% |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| full 1871–2020 | 90% | 2,252 | 1,428 | 799 | 355 | 85 | 0 | 79 |
+| post-1950 | 75% | 1,153 | 547 | 192 | 26 | 18 | 126 | 351 |
+| ex Germany + Japan | 90% | 1,753 | 1,087 | 594 | 258 | 59 | 0 | 75 |
+| stable six | 70% | 1,100 | 446 | 103 | 0 | 63 | 264 | 573 |
+| 1990–2020 | 35% | 6 | 162 | 462 | 873 | 1,385 | 2,003 | 2,719 |
+| iid-mc | 40% | 0 | 79 | 375 | 875 | 1,514 | 2,262 | 3,039 |
+| **max regret** |  | 2,252 | 1,428 | **799** | 875 | 1,514 | 2,262 | 3,039 |
 
-Any weight from 90% to 100% loses at most ~1.2% of CE in any regime ($612 ≈ 1.2% of ~$50k, for 90% in the full history); 80% costs up to $1,480 (3.0%) there. 100% has the smallest worst case ($477/yr, in 1990–2020), with or without iid (its regret if iid is right is $232). The iid-optimized glide has a maximum regret of $1,366. This is a robustness check, not a product rule.
+- **In retirement, 60–70% is the safe middle.** It loses at most 1.6% of CE in any regime. 40% loses up to 4.2% (full history) and 100% up to 5.5% (iid).
+- **At a 3% withdrawal the choice barely matters:** 60% loses at most $88 (0.2%), and even 100% at most $702 (1.4%).
+- **Over the whole life, a constant 90–100% is safe.** With the default household, 100% loses at most $52 and 90% at most $752 (1.5%) in any of the six regimes; 80% loses up to $1,700 (3.3%). That is a statement about holding one weight for life. Under iid, switching at retirement still beats it by 5% (§2e).
+- **The iid glide is a bet on its regime.** The iid-optimized retirement glide loses up to $2,070 (3.9%) against the best constant weight if the full history repeats.
+
+This is a robustness check, not a product rule.
 
 ---
 
 ## 4. Real versus nominal bonds
 
-§2 and §3 give the portfolio one safe asset, a long nominal government bond. Under historical sequencing it earns no place: the best plan is 100% equity (§3a). This section asks why, and whether a real-return bond (one indexed to inflation, like US TIPS or Canadian Real Return Bonds) would do better.
+§2 and §3 give the portfolio one safe asset, a long nominal government bond. Under historical sequencing it earns little place, even in retirement. This section asks why, and whether a real-return bond (one indexed to inflation, like US TIPS or Canadian Real Return Bonds) would do better.
 
-Two plans are tested throughout: the **default** ($100k saved, $15k a year, a 3.5% first-year draw) and an **overfunded** plan ($200k saved, $20k a year, a 2.6% draw). Stocks keep their historical sequencing (forward-block). Each result is the **best constant equity weight**, the single mix with the highest CE income when held for life, and its CE gain over the historical nominal bond. With that bond, both plans hold 100% equity (CE $49,956 and $57,064).
+The household is §3b's retiree ($1M at 65, 30 years, constant dollars, $20k guaranteed), at a **4%** and a **3%** withdrawal. Stocks keep their historical sequencing (forward-block). Each result is the **best constant equity weight**, the single mix with the highest CE income when held through retirement, and its CE gain over the historical nominal bond. With that bond the best weights are 90% (CE $53,243) and 75% ($49,178). At 3%, full payment every year is worth $50,000, so no bond can add more than $822.
 
 **In short:**
 
-- **Nominal bonds lose because of when their bad years came.** Most fell in wars and inflations that also hit stocks. Their extreme worst years matter little, and their bad decades only somewhat (§4a).
-- **A real bond avoids the inflation losses, but not the interest-rate cycle,** which pushed bonds and stocks down together in some decades (§4a).
-- **At a 1.50% real return, a real bond barely moves the default plan** and is worth 0.8–1.4% of CE to the overfunded one, at 65–70% equity. At 1.00% it is worth at most 0.5%; at 2.00%, up to 1.0% for the default plan and 2.5% overfunded (§4c).
+- **Nominal bonds lose because of long spells in which stocks lost too,** mostly wars and inflations. Without the inflation losses the same bond would hold half the portfolio (§4a).
+- **At a 1.50% real return, a real bond takes about 40% of the portfolio at a 4% withdrawal** and adds about 3% of CE. At 3% it takes 65–75% and adds 1.3–1.4% (§4c).
+- **It hardly matters which version of a real bond is tested:** one built from a simulation or one built from history's yields (§4c).
 - **Mixing real and nominal bonds insures against not knowing the regime;** it is not a free gain (§4d).
 
-### 4a. Why nominal bonds earn no place
+### 4a. Why nominal bonds earn little place
 
 **Which returns.** Levels come from the forward assumptions, patterns from history. Every bond in the table, the real-bond proxy included, averages the forward nominal bond's 1.81% real return with 5.39% volatility (§1.3), so the rows differ only in pattern. The historical rows use JST's 2,212 country-years of bond returns (16 countries, 1871–2020), rescaled to that level; raw, they averaged 2.18% with 11.85% volatility. Stocks are JST equity history rescaled the same way, to 4.86% real with 11.75% volatility. "History" below therefore means the timing, persistence and extreme years of past returns, never their level.
 
 Start from a **simulated bond** with that return and volatility and a 0.30 correlation with stocks, about the historical bond's. Then add history's features one at a time. Best constant equity weight at each step:
 
-| Step | Adds | Bond | Default plan | Overfunded plan |
+| Step | Adds | Bond | 4% withdrawal | 3% withdrawal |
 | --- | --- | --- | --- | --- |
-| 1 | — | Simulated bond with the historical bond's return, volatility and correlation with stocks; no persistence (VR(10) 1) | 83% | 48% |
-| 2 | persistence | As step 1, with bad years in runs as long as history's (VR(10) 2.7) | 87.5% | 64% |
-| 3 | extreme years | Step 2's order filled with history's own yearly bond returns (rescaled), worst years included, but not in the years they happened | 86.5% | 66.5% |
-| 4 | timing | The historical bond (rescaled): the same returns, each in the year it happened | 100% | 100% |
-| — | — | The historical bond without its inflation losses (the **real-bond proxy**, below), still at 1.81% | 95% | 60% |
+| 1 | — | Simulated bond with the historical bond's return, volatility and correlation with stocks; no persistence (VR(10) 1) | 45% | 21% |
+| 2 | persistence | As step 1, with bad years in runs as long as history's (VR(10) 2.7) | 62% | 42% |
+| 3 | extreme years | Step 2's order filled with history's own yearly bond returns (rescaled), worst years included, but not in the years they happened | 64% | 53.5% |
+| 4 | timing | The historical bond (rescaled): the same returns, each in the year it happened | 90% | 75% |
+| — | — | The historical bond without its inflation losses (the **real-bond proxy**, below), still at 1.81% | 50% | 20% |
 
-Steps 1–3 average 10 simulated series, whose answers differ by up to 10pp.
+Steps 1–3 average 10 simulated series, whose answers differ by up to 10pp at 4% and 15pp at 3%.
 
-- **Persistence matters somewhat.** Step 2 adds 4.5pp of equity at the default and 16pp overfunded.
-- **Extreme years matter little on their own.** Step 3 swaps in history's yearly returns, including the German hyperinflation's −8.6 s.d. year, and moves the answer by at most 2.5pp.
-- **Timing matters most.** Steps 3 and 4 have the same returns and similar persistence; only the order differs. In history, 37% of the bond's worst 10% of years were also among stocks' worst 10%, mostly in WWI, the early 1920s, the 1940s and above all the 1970s. In step 3 it is 20% (10% would mean unrelated). History's bond also had its good and bad decades together with stocks: their 10-year returns correlate 0.42, against 0.17 in step 3.
-- **Removing inflation separates the bad years, not the bad decades.** Without its inflation losses, the share of the bond's worst years that were also stocks' worst falls from 37% to 23%. But bonds and stocks still had their good and bad decades together (10-year correlation 0.41, against 0.42 with inflation), because of the interest-rate cycle: decades of rising yields hurt both, and decades of falling yields lifted both.
-- **So the real-bond proxy helps an overfunded plan, and barely helps the default.** The overfunded plan moves from 100% to 60% equity, the default only to 95%. The weight moves more than CE does: the gain is $823 (1.4% of CE) overfunded and $48 at the default, because an overfunded plan's CE barely changes across a wide range of weights. And this row gives the proxy the nominal bond's 1.81% return; at a more realistic 1.50%, the overfunded plan holds 70% and gains 0.8% (§4c).
+- **Persistence matters.** Step 2 adds 17–21pp of equity.
+- **Extreme years matter little at 4%** (2pp), more at 3% (11.5pp), where a plan runs short only in the very worst cases.
+- **Timing matters most, on top of persistence.** Steps 3 and 4 have the same returns and similar persistence; only the order differs, and it adds 22–26pp. In history, 37% of the bond's worst 10% of years were also among stocks' worst 10%, mostly in WWI, the early 1920s, the 1940s and above all the 1970s; in step 3 it is 20% (10% would mean unrelated). In the bond's worst 2% of years, stocks were 1.5 s.d. below their average, against 0.6 in step 3. Without persistence, the same timing changes nothing (§3b, cell c2).
+- **The inflation losses are the problem.** Take them out and the best weight falls from 90% to 50% at 4% (a gain of $2,203, 4.1% of CE) and from 75% to 20% at 3% ($744, 1.5%). The bond's worst years then overlap with stocks' less (23%), and its bad runs are shorter (VR(10) 1.86).
+- **The interest-rate cycle is not.** Without inflation, bonds and stocks still had their good and bad decades together (10-year correlation 0.41, against 0.42 with it), because rising yields hurt both and falling yields lifted both. The proxy still earns about as much room as a simulated bond without persistence.
 
 **The real-bond proxy.** Real-return bonds did not exist in these crises (UK index-linked gilts start in 1981, US TIPS in 1997). The proxy stands in for them. It keeps the historical bond's interest income and its price changes as yields moved, and drops the loss of real value from inflation (carry + price, in §4b's terms). Here it is rescaled to the nominal bond's 1.81% and 5.39%, to isolate the effect of inflation; §4c rescales it to the returns a real bond might earn (1.00–2.00%, 5.5% volatility). It is rough: historical yields included compensation for expected inflation, and their moves partly reflected changing inflation expectations. A real bond's yield includes neither.
 
@@ -509,30 +560,34 @@ Why do bond returns come in bad decades? A nominal bond's real return has three 
 
 This is accounting, not cause and effect. Inflation targeting is the likely **condition** for bond VR near 1 or below, but 31 years cannot separate it from that period's falling rates.
 
-**Short bonds don't escape it.** Real bill returns are _more_ persistent than long bonds (VR(10) 3.29 vs 2.66), because bill rates lag inflation. In 1990–2020 the rate term alone more than accounts for bill persistence (124%). A bill ladder earning 0.75% real still leaves the best weight at **100%** (`--sections bills-block`). Short bonds limit near-term losses, but only long bonds rally in deflationary crashes, and long bonds fall with stocks in inflationary ones, as in 2022.
+**Short bonds don't escape it, but lose less.** Real bill returns are _more_ persistent than long bonds (VR(10) 3.29 vs 2.66), because bill rates lag inflation. In 1990–2020 the rate term alone more than accounts for bill persistence (124%). Their low volatility still helps: bills earning 0.75% real, with their own historical persistence, lower the best constant weight to 65% at a 4% withdrawal and 35% at 3%, and add $729 (1.4%) and $476 (1.0%) of CE over the long nominal bond (`--sections bills-block`). If bill returns were independent from year to year, the weights would be 35% and 10%. Short bonds limit near-term losses, but only long bonds rally in deflationary crashes, and long bonds fall with stocks in inflationary ones, as in 2022.
 
 ### 4c. What a real bond is worth
 
 Two versions of a long real bond are tested, each rescaled to the real returns below with 5.5% volatility:
 
-- **Simulated real bond.** Built like step 2 of §4a, with a 0.30 correlation with stocks and milder persistence (VR(10) 1.66, φ = 0.30). Its bad years land with stocks' only as often as that correlation implies, so it is the favourable version.
-- **Real-bond proxy** of §4a. Year to year it moves with stocks less (correlation 0.22), but it keeps history's decade-scale timing against them, the interest-rate cycle (10-year correlation 0.41, against 0.17–0.28 for the simulated real bond). So it gains less.
+- **Simulated real bond.** Built like step 2 of §4a, with a 0.30 correlation with stocks and milder persistence (VR(10) 1.66, φ = 0.30). Its bad years land with stocks' only as often as that correlation implies.
+- **Real-bond proxy** of §4a. Year to year it moves with stocks less (correlation 0.22), but it keeps history's decade-scale timing against them, the interest-rate cycle (10-year correlation 0.41, against 0.21 for the simulated real bond).
 
 A real bond whose bad years matched stocks' the way the nominal bond's did would gain nothing. No data can say which version the future will resemble.
 
 The real return is an arithmetic average, net of costs. The base is **1.50%**, 0.3pp below the nominal bond's 1.81%. Nominal bonds should pay a small premium for carrying inflation risk, and a Canadian holding real bonds pays fund fees and hedging costs on US TIPS, which also track US rather than Canadian inflation (§4d). 1.00% is the conservative case. 2.00% is the highest tested, still below the 5-year TIPS yield of 2.64% (12 Nov 2026, [FRED DFII5](https://fred.stlouisfed.org/series/DFII5)). Best constant equity weight, and CE gain over the nominal bond:
 
-| Real return | Default plan: simulated real bond | Default plan: real-bond proxy | Overfunded plan: simulated real bond | Overfunded plan: real-bond proxy |
+| Real return | 4%: simulated real bond | 4%: real-bond proxy | 3%: simulated real bond | 3%: real-bond proxy |
 | --- | --- | --- | --- | --- |
-| 1.00% | 100%, +$0 | 100%, +$0 | 79%, +$279 (0.5%) | 85%, +$97 (0.2%) |
-| **1.50% (base)** | 97%, +$20 (0.0%) | 100%, +$0 | 65%, +$793 (1.4%) | 70%, +$443 (0.8%) |
-| 2.00% | 80%, +$500 (1.0%) | 85%, +$179 (0.4%) | 53%, +$1,455 (2.5%) | 55%, +$1,040 (1.8%) |
+| 1.00% | 69.5%, +$929 (1.7%) | 70%, +$722 (1.4%) | 41.5%, +$551 (1.1%) | 35%, +$566 (1.2%) |
+| **1.50% (base)** | 59.5%, +$1,709 (3.2%) | 60%, +$1,510 (2.8%) | 35.5%, +$653 (1.3%) | 25%, +$679 (1.4%) |
+| 2.00% | 50%, +$2,660 (5.0%) | 50%, +$2,536 (4.8%) | 31%, +$728 (1.5%) | 15%, +$757 (1.5%) |
 
-- **The real return decides.** At the 1.50% base a real bond barely moves the default plan and moves the overfunded plan to 65–70% equity, worth 0.8–1.4% of CE. At 1.00% it is worth at most 0.5%. At 2.00% it takes 15–20% of the default plan and about 45% of the overfunded one.
-- **History's timing cuts the gain.** Wherever the simulated real bond gains more than $100, the proxy gains 30–65% less, though its best weight differs by only 2–6pp.
-- **Persistence matters little.** With none (VR(10) 1, φ = 0), the simulated real bond holds 0–4pp less equity at the default and 4–9pp less overfunded (75%, 57% and 44.5% at the three returns), and its overfunded gain is $37–296 larger.
+- **A real bond helps even when it earns less.** At 1.00%, 0.8pp below the nominal bond, it still adds 1.4–1.7% of CE at a 4% withdrawal. A retiree who withdraws a fixed real amount needs an asset that holds its real value, more than one that pays more on average.
+- **At 4% the real return decides how much.** Each 0.5pp moves the best weight by about 10pp and CE by 1.5–2%.
+- **At 3% it hardly matters.** Any real bond recovers at least two-thirds of the $822 there is to gain.
+- **The two versions agree** within 1pp of equity and $207 of CE at 4%, and within $29 at 3% (where the weights differ by up to 16pp), so the rate cycle's timing is not a reason to avoid real bonds.
+- **Persistence matters somewhat.** With none (VR(10) 1, φ = 0), the simulated real bond holds 5.5–9pp less equity at 4% and 10.5–12pp less at 3%, and gains $57–596 more.
 - **A glide path adds under 1% of CE** over the best constant weight in every case.
 - **Precision.** Simulated-real-bond figures average 10 simulated series, whose best weights differ by up to 10pp. CE figures have no standard errors.
+
+**Over the whole life,** the default household still saves at 100% equity with either 1.50% real bond, then holds 50% at 65 and climbs back to 100% by 85–90. That path adds 2.6–3.4% of CE over a constant 100%. With a real bond, historical sequences therefore give the same advice as iid.
 
 ### 4d. Mixing nominal and real bonds
 
@@ -540,27 +595,27 @@ The bond sleeve (the non-equity part of the portfolio) holds a share s in the si
 
 **Best constant weight and CE by real share:**
 
-| Real share s | Default: full history | Default: 1990–2020 | Overfunded: full history | Overfunded: 1990–2020 |
-| --- | --- | --- | --- | --- |
-| 0 (nominal only) | 100%, $49.9k | 80%, $53.9k | 100%, $56.8k | 40%, $59.9k |
-| 0.25 | 100%, $49.9k | 80%, $53.6k | 100%, $56.8k | 40%, $59.9k |
-| 0.5 | 100%, $49.9k | 90%, $53.4k | 80%, $57.0k | 60%, $59.7k |
-| 0.75 | 100%, $49.9k | 100%, $53.4k | 70%, $57.4k | 70%, $59.6k |
-| 1 (real only) | 100%, $49.9k | 100%, $53.4k | 60%, $57.6k | 80%, $59.5k |
+| Real share s     | 4%: full history | 4%: 1990–2020 | 3%: full history | 3%: 1990–2020 |
+| ---------------- | ---------------- | ------------- | ---------------- | ------------- |
+| 0 (nominal only) | 90%, $53.4k      | 40%, $59.0k   | 70%, $49.2k      | 40%, $50.0k   |
+| 0.25             | 70%, $53.8k      | 40%, $58.9k   | 50%, $49.4k      | 40%, $50.0k   |
+| 0.5              | 60%, $54.4k      | 50%, $58.2k   | 30%, $49.7k      | 30%, $50.0k   |
+| 0.75             | 60%, $54.8k      | 60%, $57.6k   | 30%, $49.8k      | 50%, $50.0k   |
+| 1 (real only)    | 60%, $55.0k      | 70%, $57.0k   | 40%, $49.8k      | 70%, $50.0k   |
 
-- **Default plan: real bonds never earn a place over the full history.** 100% equity is best at every share.
-- **Overfunded: an all-real sleeve adds about $815 (1.4% of CE)** over the full history and lowers the best weight to 60%. With the real-bond proxy instead, it adds about $440 (§4c).
-- **In 1990–2020 real bonds cost 0.7–0.9% of CE** (−$505 at the default and −$449 overfunded at s = 1), because nominal bonds did better then.
+- **Over the full history, an all-real sleeve adds $1,604 (3.0% of CE)** at 4% and $626 (1.3%) at 3%.
+- **In 1990–2020 it costs $2,020 (3.4%)** at 4%, because nominal bonds did better then, and nothing at 3%.
+- **Half and half limits the loss either way.** At 4% it falls 1.3% short of the best sleeve over the full history and 1.4% short in 1990–2020. An all-nominal or all-real sleeve can fall about 3% short.
 
-**Not knowing the regime.** Suppose the future is either the full history or 1990–2020, with unknown odds. A weight's **maximum regret** is the most it can fall short of the best weight for the true odds, as a percentage of the best CE. For each sleeve, the weight with the smallest maximum regret:
+**Not knowing the regime.** Suppose the future is either the full history or 1990–2020, with unknown odds. A weight's **maximum regret** is the most it can fall short of the best weight for the true odds, as a percentage of the best CE with the same sleeve. For each sleeve, the weight with the smallest maximum regret:
 
-| Bond sleeve  | Default: weight (max regret) | Overfunded: weight (max regret) |
-| ------------ | ---------------------------- | ------------------------------- |
-| Nominal only | 100% (0.90%)                 | 90% (0.42%)                     |
-| Half real    | 100% (0.11%)                 | 70% (0.01%)                     |
-| All real     | 100% (0.00%)                 | 70% (0.18%)                     |
+| Bond sleeve  | 4%: weight (max regret) | 3%: weight (max regret) |
+| ------------ | ----------------------- | ----------------------- |
+| Nominal only | 60% (1.29%)             | 70% (0.01%)             |
+| Half real    | 50% (0.12%)             | 30% (0.00%)             |
+| All real     | 60% (0.28%)             | 40% (0.05%)             |
 
-Real bonds shrink the worst case to 0.0–0.2% of CE, against 0.4–0.9% with nominal bonds only. The stakes are under 1% of CE, so treat this as a tie-breaker. It makes no difference whether each simulated path keeps one regime or switches regime about every 30 years.
+With some real bonds, one weight (50–60% at a 4% withdrawal) is close to best in both regimes. With nominal bonds only, the two regimes want very different weights (90% and 40%). It makes almost no difference whether each simulated path keeps one regime or switches regime about every 30 years.
 
 **US versus Canadian inflation.** A real bond linked to US CPI only partly hedges Canadian inflation. `--sections cpi-basis` measures the **hedged share** as 1 − Var(US − CA) / Var(CA) on cumulative log inflation:
 
@@ -573,51 +628,71 @@ Real bonds shrink the worst case to 0.0–0.2% of CE, against 0.4–0.9% with no
 
 Where inflation mattered, US-linked bonds hedged about 90% of Canadian 10-year inflation. The 1990–2020 share is low because Canadian inflation barely moved, leaving little to hedge.
 
-**Verdict.** Real bonds are insurance against inflation regimes, not a free gain. At the 1.50% base they earn no place in the default plan. Overfunded, they add 0.8–1.4% of CE over the full history and cost about 0.75% in 1990–2020. A mix makes sense because the two bonds fail in different crises: nominal bonds in the inflations of §4a, real bonds when real yields jump, as in 2022 (they also lagged nominal bonds in the 2008 deflation scare). The mixes were run at 1.50% only, and the 2.64% market yield is untested.
+**Verdict.** Real bonds are insurance against inflation regimes, not a free gain. At the 1.50% base and a 4% withdrawal they add about 3% of CE over the full history and cost about 3% in 1990–2020. A mix makes sense because the two bonds fail in different crises: nominal bonds in the inflations of §4a, real bonds when real yields jump, as in 2022 (they also lagged nominal bonds in the 2008 deflation scare). The mixes were run at 1.50% only, and the 2.64% market yield is untested.
 
 ---
 
 ## 5. Comparison with ACO and ERN
 
-- **ACO**: Anarkulova, Cederburg & O'Doherty, _Beyond the Status Quo_ ([SSRN 4590406](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4590406)). This section reads the working paper dated December 6, 2024 (SSRN refused automated fetches; the text came from the AEA PDF). A later version may differ. A block bootstrap of a monthly 39-country panel (Global Financial Data, 1890–2023; domestic stocks, international stocks, bonds, bills) finds an optimal fixed weight of 100% equity (33% domestic, 67% international, 0% bonds and bills). Its base case holds one allocation for life, and its age-based and valuation-based variants add little.
-
-**ACO's investor profile** (working paper §4.1–4.4):
-
-- A couple of equal age, saving from age 25 with zero starting wealth and retiring at 65 (40 working years). Saving is 10% of labor income, none below $15,000 (2022 USD). Labor income follows [Guvenen, Karahan, Ozkan & Song (2021)](https://doi.org/10.3982/ECTA14603), with persistent AR coefficient ρ = 0.96.
-- Retirement draws 4% of the balance at retirement, then inflation-indexed. This is the main difference from our tool: the spending target scales with wealth, so a funding shortfall of the kind our fixed $60k target creates never arises, and no funding tent appears.
-- Social Security (2022 formulas, with spousal and survivor benefits) and SSA period life tables. The couple's 5th and 95th percentile ages at death are 70.8 and 100.
-- CRRA utility over consumption scaled by √(household size), with δ = 1 and γ = 3.84, plus a [De Nardi, French & Jones (2010)](https://doi.org/10.1086/651674) bequest term. Pre-retirement consumption is not modeled.
-- No leverage and non-negative weights over four assets. Returns come from a stationary monthly block bootstrap with an average block of 120 months, drawing all four assets from the same country-month.
+- **ACO**: Anarkulova, Cederburg & O'Doherty, _Beyond the Status Quo_ ([SSRN 4590406](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4590406)). This section reads the working paper dated August 27, 2026. A block bootstrap of a monthly 39-country panel (Global Financial Data, 1890–2023; domestic stocks, international stocks, bonds, bills) finds that 100% equity at every age is optimal, on average 34% domestic and 66% international, with no bonds or bills. One fixed 34/66 mix for life does virtually as well as the best age-based path.
 - **ERN**: [earlyretirementnow.com, Part 20](https://earlyretirementnow.com/2017/09/20/the-ultimate-guide-to-safe-withdrawal-rates-part-20-more-thoughts-on-equity-glidepaths/). A US backtest finds a rising retirement glide (e.g. 60%→100%) adds ~0.1–0.3pp to the SWR, but only when CAPE > 20.
 - **Kitces & Pfau** ([2014](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2324930)): a rising equity glide through retirement beats a constant or declining one on success rate, by reducing exposure in the early, sequence-sensitive years.
 
+**Our setup against ACO's:**
+
+|  | ACO (August 2026) | This tool |
+| --- | --- | --- |
+| Household | A couple, 25, no wealth, retiring at 65 | 25, no savings, retiring at 65 |
+| Working income and saving | Uncertain labor income ([Guvenen, Karahan, Ozkan & Song, 2021](https://doi.org/10.3982/ECTA14603)); saving is a share of income above $15,000, optimized with age and wealth (8.1% of lifetime gross income on average) | A fixed $10,000 a year in real dollars |
+| Withdrawals | A share of current wealth each month, optimized with age and wealth: median 5.4% a year at 65, 19.5% at 95 | 4% of the balance at retirement, then constant real dollars; the maximum cut and raise move it toward the current balance |
+| Guaranteed income | Social Security formulas, with spousal and survivor benefits and a minimum income | A fixed amount, $20,000 by default |
+| Lifespan | Random (SSA life tables); the longer-lived partner dies at a median age of 88.9 | Fixed, to 95 |
+| Assets | Domestic stocks, international stocks, bonds, bills | One stock asset, one bond asset |
+| Returns | Stationary block bootstrap of monthly history, 120-month average blocks, at historical levels | iid from forward assumptions, or annual history in 10-year average blocks rescaled to them |
+| Preferences | CRRA over lifetime consumption per √(household size), γ = 3.84, annual discount factor 0.98, plus a [De Nardi, French & Jones (2010)](https://doi.org/10.1086/651674) bequest term | CRRA over retirement consumption, γ = 4, β = 0.98, no bequest by default |
+
+**Left out of our model on purpose:** the domestic/international split, random lifespans, uncertain wages and optimized saving. Each would add inputs or run time. ACO's results do not hinge on the bequest term: without it, their allocation is the same.
+
+**ACO's earlier draft (December 6, 2024) withdrew 4% of the balance at retirement, then inflation-indexed,** which is our default rule. It also found 100% equity best (33% domestic, 67% international), and so did its variants with 3%, 5% and 4% of the current balance. The newer version replaces the fixed rule with the optimized one above. The setting closest to it here is a 90% maximum cut and 200% maximum raise.
+
 | Claim | Verdict |
 | --- | --- |
-| ACO: ~100% equity, flat | **Reproduced** under forward-block, and under iid for flexible spending or a tightly funded plan. For a rigid spender under iid at the default funding, a ~60% tent beats 100% by ~1.4% at 30 years, less at longer horizons. |
-| ERN / Kitces–Pfau: rising retirement glide | The derisk-then-rise shape appears under iid with rigid spending, and largely vanishes under forward-block. ERN's SWR boost does **not** reproduce under iid (§2a): the rising glide only ties the best constant weight. |
-| Both: beat a declining (target-date) retirement glide | Direction agreed, magnitude small: the glide shape is worth ≤ ~1% of CE. |
+| ACO: ~100% equity, flat | **Reproduced** under forward-block: a constant 100% is within 0.3% of the best path with any spending rule. Under iid it is reproduced for the saving years, and for retirement only when spending may be cut widely or the withdrawal rate is very high (6%). With a fixed 4% withdrawal, iid prefers 30–40% equity at 65, worth ~5% of CE. |
+| ERN / Kitces–Pfau: rising retirement glide | The drop-then-rise shape appears under iid with fixed withdrawals, and is worth almost nothing under forward-block. ERN's SWR boost does **not** reproduce under iid (§2a): the rising glide only ties the best constant weight. |
+| ACO: target-date funds sell stocks too early | Agreed at γ ≤ 4: neither of the app's return models lowers equity before retirement. At γ = 8 both do (§2d). |
 
-**Why our iid path differs from ACO's.** ACO stays at ~100% through accumulation; our iid constant-dollar path falls into the tent. Two levers each close the gap on their own: history's timing, sequencing and shape (§3), and less overfunding (§2f). The third difference is the objective: ACO also values terminal wealth, which removes the "wasted upside" of a capped spender. The fourth is the spending rule: ACO draws 4% of wealth at retirement, while our fixed target creates the funding shortfall that the tent protects against. ACO uses Global Financial Data rather than JST, but the two cover largely the same markets and events, so reproducing ACO is a consistency check, not independent confirmation.
+**Why our iid path differs from ACO's.** Three differences pull iid with fixed withdrawals away from 100% in retirement:
 
-**Bond persistence in ACO.** ACO reports bond VR(10) of 1.88 on actual data and 2.16 in its 10-year-block bootstrap. Excluding war and hyperinflation years, our full-history bond VR(10y) is 2.06 (1.77 demeaned), close to ACO's figures; with them it is 2.66. ACO's only era cut is post-WWII (1945–2023), which still gives 100% equity. It does not test an inflation-targeting or post-1990 period, so §4b's 1990–2020 result (bond VR 0.58) has no counterpart in ACO.
+- **Spending that follows wealth.** ACO's household cuts spending after a crash. With our widest limits, iid also gives 100% (§2f). ACO does not need this one: its 2024 draft found 100% equity with a fixed 4% withdrawal, so the next two matter more there.
+- **Risky bonds.** ACO's bonds carry history's inflation losses. Ours do under forward-block, where a constant 90–100% is best, but not under iid (§3b, §4a).
+- **International stocks.** ACO's menu has a second stock asset that diversifies the first. Ours has one.
 
-**Real bonds in ACO.** A footnote (untabulated) adds TIPS, simulated as fitted values from a regression of a TIPS fund (VIPSX, 2000–2023, R² 66%) on ACO's four assets plus noise, and finds zero weight. That proxy is built from nominal bonds and stocks, so it inherits their inflation exposure; it does not test an asset whose real value is fixed, which is what §4's simulated real bond models.
+ACO tests the last two directly (their §5.3). Starting from a model with domestic stocks only, γ = 10, a different pension rule and a hypothetical risk-free asset paying 2% real, equity falls below half by retirement. Replacing that asset with actual bonds and bills brings it to at least 87% at every age; adding international stocks instead brings it to at least 86%. Our §4 agrees with that starting point: with one stock asset and a bond that keeps its real value, historical sequences also favour a large bond share in retirement. But with international stocks and the actual Social Security formulas, ACO's household holds 100% equity even against a risk-free asset paying 2% real. §4's case for real bonds therefore depends on having a single stock asset.
+
+ACO uses Global Financial Data rather than JST, but the two cover largely the same markets and events, so reproducing ACO is a consistency check, not independent confirmation.
+
+**What bonds cost in ACO.** Holding a fixed 10%, 20%, 30% or 40% in bonds costs their household the equivalent of a 0.31%, 0.68%, 1.10% or 1.56% annual fee, and a target-date fund 1.90%. In our forward-block, 40% in bonds for life costs 8% of CE income ($4,136), against 2.4% ($1,197) under iid.
+
+**Bond persistence in ACO.** ACO reports bond VR(10) of 1.88 on actual data and 2.16 in its 10-year-block bootstrap. Excluding war and hyperinflation years, our full-history bond VR(10y) is 2.06 (1.77 demeaned), close to ACO's figures; with them it is 2.66. ACO's only era cut is post-WWII, which still gives 100% equity. It does not test an inflation-targeting or post-1990 period, so §4b's 1990–2020 result (bond VR 0.58) has no counterpart in ACO.
+
+**Real bonds in ACO.** A footnote (untabulated) adds TIPS, simulated as fitted values from a regression of a TIPS fund (VIPSX, 2000–2023, R² 66%) on ACO's four assets plus noise, and finds zero weight. That proxy is built from nominal bonds and stocks, so it inherits their inflation exposure. The footnote therefore does not test an asset whose real value is protected, which is what §4's simulated real bond and ACO's hypothetical risk-free asset stand for.
 
 ---
 
 ## 6. Caveats
 
 - **iid has no valuation signal or mean reversion.** It cannot reproduce ERN's CAPE effect, and it overstates the case for derisking if history's recoveries persist. Neither engine models valuation timing.
-- **The sequencing evidence is statistically weak.** 150 years × 16 correlated countries amount to a handful of independent 60-year lifecycles, and equity VR(10y) ≈ 0.91 is probably not distinguishable from 1. The timing rests on a few episodes: 70 of the 81 years in which bonds and stocks both had a worst-decile year fall in the 1910s, 1920s, 1940s and 1970s. Read §3 as one end of a range, not a point estimate.
-- **Which era describes the next 60 years** (full-sample or 1990–2020 structure) is a judgment about monetary regimes the data cannot settle.
+- **The sequencing evidence is statistically weak.** 150 years × 16 correlated countries amount to a handful of independent 70-year lifecycles, and equity VR(10y) ≈ 0.91 is probably not distinguishable from 1. The timing rests on a few episodes: 70 of the 81 years in which bonds and stocks both had a worst-decile year fall in the 1910s, 1920s, 1940s and 1970s. Read §3 as one end of a range, not a point estimate.
+- **Which era describes the next 70 years** (full-sample or 1990–2020 structure) is a judgment about monetary regimes the data cannot settle.
 - **Survivorship.** JST covers markets that survived with usable data; the recoveries behind §3 partly reflect that.
 - **Sequencing is assumed independent of the return level.** Forward-block applies history's crash-and-recovery patterns to a lower forward equity premium. If those patterns came partly from history's higher returns, forward-block overstates them.
-- **One equity asset, two-asset menu.** No domestic/international split.
+- **One equity asset, two-asset menu.** No domestic/international split. ACO's optimum holds about two-thirds in international stocks, which diversify the household's own market.
 - **iid bonds** have a fixed 0.30 stock correlation (about history's 0.29) and no inflation risk or persistence (bond-friendly).
 - **Real-bond inputs are assumptions, not estimates.** The real returns (1.00%, the 1.50% base, 2.00%) are chosen and sit below the 5-year TIPS yield of 2.64% (12 Nov 2026). The base's 0.3pp gap to the nominal bond is a judgment, not a measured premium. Volatility (5.5%) and correlation with stocks (0.30) are held fixed. Persistence φ = 0.30 is a choice too: VTIP's short history gives φ ≈ 0.13 with a standard error of 0.27. Fees and hedging costs enter only through the chosen return, the ~3-month indexation lag is not modelled, and a 0–5 year fund's yield will differ from the 5-year point.
-- **The simulated real bond is the favourable version.** Linked to stocks only by a fixed correlation, its bad years rarely land with stocks', and over decades it moves with them less than history's bonds did (10-year correlation 0.17–0.28 against 0.42). The real-bond proxy keeps that timing but is built from nominal yields. Real bonds have no history in the crises of §4a. Since then they have fallen with stocks when real yields jumped (2022) and lagged nominal bonds in a deflation scare (2008). Indexation itself can fail when a government under stress understates its CPI, as Argentina's did in 2007–15.
+- **Neither real bond is real history.** The simulated one is linked to stocks only by a fixed correlation, so its bad years land with stocks' only as often as that correlation implies, and over decades it moves with them less than history's bonds did (10-year correlation 0.21 against 0.42). The real-bond proxy keeps that timing but is built from nominal yields. Real bonds have no history in the crises of §4a. Since then they have fallen with stocks when real yields jumped (2022) and lagged nominal bonds in a deflation scare (2008). Indexation itself can fail when a government under stress understates its CPI, as Argentina's did in 2007–15.
 - **Seed spread.** Simulated bonds are averaged over 10 series (seeds 1–10). Best-weight spreads are reported; CE standard errors are not computed.
-- **Fixed horizon, no mortality weighting, bequest optional and off by default, fixed contributions, no taxes or fees, annual rebalancing, discrete grid.** Read the direction and rough size, not basis points.
+- **One day sets the income.** The first withdrawal depends on the balance on the day of retirement, so a crash the year before lowers income for good. Real households can delay retirement or adjust, which the model does not credit.
+- **Fixed horizon, no mortality weighting, bequest optional and off by default, fixed contributions, no wage risk, no taxes or fees, annual rebalancing, discrete grid.** Read the direction and rough size, not basis points.
 
 ---
 
@@ -625,35 +700,36 @@ Where inflation mattered, US-linked bonds hedged about 90% of Canadian 10-year i
 
 **Python** (`analysis/glide_path/`): module roles, API and run commands are in its [README](../../analysis/glide_path/README.md). Research code can pass `history=` (a custom or cut return series) and `sampler=` (a custom index sampler) to `recommend_glide_path`.
 
-**Web** (`src/utils/glide-path/`): `engine.ts` (the same model, one simulation kernel for iid and forward-block), `recommendation.ts` (simplicity rule); the generated bundle and block sampler are shared with the SWR tool in `src/utils/jst/` (`jstData.ts`, `blockBootstrap.ts`). The app offers iid-mc and forward-block and requires ≥ $10k of guaranteed income from its start age. It fixes 5-year steps, θ = 0 (no bequest weight), one equity ceiling for all years and 2.1% inflation; those stay adjustable in Python.
+**Web** (`src/utils/glide-path/`): `engine.ts` (the same model, one simulation kernel for iid and forward-block), `recommendation.ts` (simplicity rule); the spending rule is `floorCeilingWithdrawal` from `src/utils/withdrawal-strategies/`; the generated bundle and block sampler are shared with the SWR tool in `src/utils/jst/` (`jstData.ts`, `blockBootstrap.ts`). The app offers iid-mc and forward-block and requires ≥ $10k of guaranteed income from its start age. It accepts withdrawal rates from 3% to 10%. It fixes 5-year steps, θ = 0 (no bequest weight), one equity ceiling for all years and 2.1% inflation; those stay adjustable in Python.
 
-**CLI.** `python3 analysis/recommend_glide.py -i` prompts for every input and prints the equivalent command. `--guaranteed-start-age AGE` (with `--start-age`) sets the bridge, `--bequest-weight θ` and `--bequest-offset k` the bequest term (the interactive "Leave money to heirs?" prompt maps none / some / strong to θ = 0 / 0.25 / 0.5), and `--compare-modes` prints one table across iid-mc, forward-block, historical-block and historical-block restricted to 1990–2020.
+**CLI.** `python3 analysis/recommend_glide.py -i` prompts for every input and prints the equivalent command. `--withdrawal-rate`, `--floor` and `--ceiling` set the spending rule (0.04, 0 and 0 by default), `--guaranteed-start-age AGE` (with `--start-age`) sets the bridge, `--bequest-weight θ` and `--bequest-offset k` the bequest term (the interactive "Leave money to heirs?" prompt maps none / some / strong to θ = 0 / 0.25 / 0.5), and `--compare-modes` prints one table across iid-mc, forward-block, historical-block and historical-block restricted to 1990–2020.
 
 Where each result comes from (`research_history` sections are passed as `--sections <name> ...`):
 
 | Note section | Source |
 | --- | --- |
 | §2a–§2e | `research` |
-| §2f | `research_history` `funding` |
+| §2d (γ sweep), §2f | `research_history` `gamma`, `withdrawal`. Figures at γ = 5–7 come from the app's engine, over four seeds |
+| §2e, retirement-weight table | `evaluate_path` on 100% to 65, then each weight; average of three seeds |
 | §3a | `recommend_glide_path(..., interval=1, return_mode="forward-block", n_paths=15_000)` |
 | §3b | `matrix`, `blocks`, `channels` |
 | §3c | `vr` (variance ratios, nulls and timing), `regret` (best constant per cut), `era-seq` (block vs iid draws) |
 | §3d | `regret` |
-| §4a, §4c | `real-leg` (both funding levels; 10 simulated series) |
+| §4a, §4c | `real-leg` (both withdrawal rates; 10 simulated series). The whole-life check in §4c calls `_solve_with_bond` with `APP_HOUSEHOLD` |
 | §4b | `bond-decomp`, `bills-block` |
 | §4d | `sleeve-blend`, `regime-mix`, `cpi-basis` |
-| γ checks (§2d) | `gamma` |
 
 ```bash
-python3 -m analysis.glide_path.research               # §2 tables + figures (~5 min)
-python3 -m analysis.glide_path.research_history --sections matrix blocks channels vr bond-decomp \
-    regret funding era-seq gamma bills-block \
-    --accum 30 --retire 30 --savings 100000 --contrib 15000 --interval 5 --paths 8000
-python3 -m analysis.glide_path.research_history --sections real-leg --paths 8000   # §4a, §4c: both fundings, 10 seeds in parallel
-python3 -m analysis.glide_path.research_history --sections sleeve-blend regime-mix cpi-basis \
-    --accum 30 --retire 30 --savings 100000 --contrib 15000 --interval 5 --paths 8000   # §4d, default
-python3 -m analysis.glide_path.research_history --sections sleeve-blend regime-mix \
-    --accum 30 --retire 30 --savings 200000 --contrib 20000 --interval 5 --paths 8000   # §4d, overfunded
+python3 -m analysis.glide_path.research               # §2a–§2e tables + figures (~5 min)
+# Default household: --accum 40 --savings 0 --contrib 10000 (withdrawal always uses it)
+python3 -m analysis.glide_path.research_history --sections withdrawal --paths 8000
+python3 -m analysis.glide_path.research_history --sections gamma matrix channels regret \
+    --accum 40 --savings 0 --contrib 10000 --paths 8000
+# Retirement only ($1M at 65, 4%), the script's default household; add --withdrawal-rate 0.03 for 3%
+python3 -m analysis.glide_path.research_history --sections matrix blocks channels regret era-seq \
+    bills-block sleeve-blend regime-mix
+python3 -m analysis.glide_path.research_history --sections real-leg   # both rates, 10 seeds in parallel
+python3 -m analysis.glide_path.research_history --sections vr bond-decomp cpi-basis   # history only, no household
 python3 -m analysis.glide_path.doc_figures  # variance-ratio, block-bootstrap and bond-persistence SVGs (light and dark)
 python3 -m analysis.glide_path.generate_bundle         # regenerate src/utils/jst/jstData.ts
 ```
@@ -664,7 +740,7 @@ Historical modes download JST R6 to the gitignored `analysis/.data/` on first us
 
 ## References
 
-- Anarkulova, Cederburg & O'Doherty (2023) — _Beyond the Status Quo: A Critical Assessment of Lifecycle Investment Advice_ ([SSRN 4590406](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4590406)).
+- Anarkulova, Cederburg & O'Doherty (2026) — _Beyond the Status Quo: A Critical Assessment of Lifecycle Investment Advice_, working paper, August 27, 2026 ([SSRN 4590406](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4590406)); §5 also cites the December 6, 2024 draft.
 - Early Retirement Now (2017) — [Safe Withdrawal Rate Series, Part 20](https://earlyretirementnow.com/2017/09/20/the-ultimate-guide-to-safe-withdrawal-rates-part-20-more-thoughts-on-equity-glidepaths/) (equity glidepaths).
 - Kitces & Pfau (2014) — "[Reducing Retirement Risk with a Rising Equity Glide Path](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2324930)", _Journal of Financial Planning_.
 - Estrada (2014) — "[The Glidepath Illusion: An International Perspective](https://doi.org/10.3905/jpm.2014.40.4.052)", _Journal of Portfolio Management_.

@@ -10,6 +10,7 @@ printed reproduction command are the same code path.
 
 from __future__ import annotations
 
+import math
 import os
 import shlex
 import sys
@@ -21,8 +22,8 @@ COMPARE = "compare"  # pseudo return mode: run all four models side by side
 BEQUEST_WEIGHTS = {"none": 0.0, "some": 0.25, "strong": 0.5}
 
 
-def _ask(prompt, default, cast=float, example=None):
-    """Prompt the user for a value, returning `default` on blank input."""
+def _ask(prompt, default, cast=float, example=None, low=-math.inf, high=math.inf):
+    """Prompt the user for a value within [low, high], returning `default` on blank input."""
     hint = f"  (default: {default}"
     if example is not None:
         hint += f",  e.g. {example}"
@@ -32,9 +33,14 @@ def _ask(prompt, default, cast=float, example=None):
         if raw == "":
             return default
         try:
-            return cast(raw)
+            value = cast(raw)
         except ValueError:
             print("  ! Invalid input — expected a number. Try again.\n")
+            continue
+        if low <= value <= high:
+            return value
+        print(f"  ! Must be between {low:g} and {high:g}. Try again.\n" if high < math.inf
+              else f"  ! Must be at least {low:g}. Try again.\n")
 
 
 def _ask_choice(prompt, default, choices, labels=None):
@@ -82,41 +88,40 @@ def format_reproduction_command(argv):
 def collect_argv():
     """Walk the user through their inputs; return the equivalent CLI argument list."""
     _section("About you")
-    current_age = _ask("Current age", 35, int)
+    current_age = _ask("Current age", 25, int)
     retirement_age = _ask("Planned retirement age", 65, int, "60 for early retirement")
     planning_age = _ask("Plan until age (life expectancy)", 95, int, "90–100 is typical")
-    savings = _ask("Current portfolio balance ($)", 100_000.0, float, "500000")
-    contrib = _ask("Annual savings / contribution ($)", 15_000.0, float, "30000")
+    savings = _ask("Current portfolio balance ($)", 0.0, float, "100000", low=0)
+    contrib = _ask("Annual savings / contribution ($)", 10_000.0, float, "30000", low=0)
     accum_years = max(0, retirement_age - current_age)
     retire_years = max(1, planning_age - max(retirement_age, current_age))
 
     _section("Retirement income")
-    target = _ask("Target annual spending in retirement ($)", 60_000.0, float,
-                  "70000  (gross, in today's dollars)")
+    withdrawal_rate = _ask("Withdrawal rate: share of the balance at retirement spent in the first year",
+                           0.04, float, "0.04 = 4%", low=0.001, high=1)
     guaranteed = _ask("Guaranteed annual income (CPP + OAS + DB pension, $)", 20_000.0, float,
-                      "0 = none,  20000 = typical CPP/OAS")
+                      "20000 = typical CPP/OAS; below 10000 the result is unreliable", low=0)
     guaranteed_age = retirement_age
     if guaranteed > 0:
-        guaranteed_age = _ask("  Age it starts (the portfolio funds the whole target before then)",
+        guaranteed_age = _ask("  Age it starts (before then you live on the withdrawal alone)",
                               retirement_age, int, "65 if you retire at 60 and start CPP/OAS at 65")
 
     _section("Spending rule")
-    print("  Flexibility = how much your spending follows the market:")
-    print("    0   = fixed real $ every year (rigid; safest default)")
-    print("    1   = fully proportional — a 20% portfolio drop ⇒ ~20% spending cut")
-    print("    0.5 = half-and-half")
-    flex = _ask("Spending flexibility [0–1]", 0.0, float, "0 = no flexibility")
-    withdrawal_rate = 0.04
-    if flex > 0:
-        withdrawal_rate = _ask("  Share of the balance drawn each year when spending flexibly",
-                               0.04, float, "0.04 = 4%")
+    print("  Later years withdraw the same share of the current balance, but never less or more")
+    print("  than these limits around the first year's amount (floor and ceiling).")
+    print("    0 and 0       = the same real $ every year (the 4% rule)")
+    print("    0.15 and 0.20 = cut up to 15%, raise up to 20%")
+    floor = _ask("Maximum spending cut [0–1]", 0.0, float, "0.15 = 15% below the first year", low=0, high=1)
+    ceiling = _ask("Maximum spending raise [0–2]", 0.0, float, "0.20 = 20% above the first year",
+                   low=0, high=2)
 
     _section("Preferences & risk")
     print("  Risk aversion (γ): 1 to 2 = very aggressive, 3 to 5 = moderate, "
           "6 to 10 = very cautious.")
     gamma = _ask("Risk aversion γ", 4.0, float, "4 = moderate base case")
-    beta = _ask("Time-discount factor β", 0.985, float,
-                "1.0 = equal weight, 0.985 = balanced, 0.97 = stronger early-years tilt")
+    beta = _ask("Time-discount factor β", 0.98, float,
+                "1.0 = equal weight, 0.98 = balanced, 0.95 = stronger early-years tilt",
+                low=0.001, high=1)
     bequest = _ask_choice(
         "Leave money to heirs?", "none", list(BEQUEST_WEIGHTS),
         labels={"none": "money left at the end is worth nothing (θ 0)",
@@ -170,15 +175,13 @@ def collect_argv():
     argv = [
         "--start-age", _fmt(current_age), "--accum", _fmt(accum_years),
         "--retire", _fmt(retire_years), "--savings", _fmt(savings), "--contrib", _fmt(contrib),
-        "--target-income", _fmt(target), "--guaranteed-income", _fmt(guaranteed),
-        "--flex", _fmt(flex), "--gamma", _fmt(gamma), "--beta", _fmt(beta),
+        "--withdrawal-rate", _fmt(withdrawal_rate), "--guaranteed-income", _fmt(guaranteed),
+        "--floor", _fmt(floor), "--ceiling", _fmt(ceiling), "--gamma", _fmt(gamma), "--beta", _fmt(beta),
         "--max-leverage", _fmt(max(max_equity, 5.0) / 100), "--interval", _fmt(interval),
         "--paths", _fmt(n_paths),
     ]
     if guaranteed_age > max(retirement_age, current_age):
         argv += ["--guaranteed-start-age", _fmt(guaranteed_age)]
-    if flex > 0:
-        argv += ["--withdrawal-rate", _fmt(withdrawal_rate)]
     if BEQUEST_WEIGHTS[bequest]:
         argv += ["--bequest-weight", _fmt(BEQUEST_WEIGHTS[bequest])]
     if retirement_max_equity < max_equity:

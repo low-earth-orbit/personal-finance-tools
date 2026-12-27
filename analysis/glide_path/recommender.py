@@ -17,34 +17,31 @@ Method and results: docs/glide-path/methodology.md.
 KEY INPUTS
 ----------
   accum_years, retire_years : lengths of the two phases (retirement is a fixed planning horizon).
-  flexibility               : spending rule in [0,1]. 0 = constant real $ (rigid floor),
-                              1 = fully flexible (spend `withdrawal_rate` of the live balance),
-                              0.5 = half-and-half. Blends the two targets proportionally each year.
-                              NOTE: the depletion/shortfall outputs are "couldn't fund the target
-                              draw" rates. With flexibility=1 the target IS a fraction of the live
-                              balance (`withdrawal_rate * bal`), which is fundable by construction, so
-                              shortfall is ~0 regardless of market luck. That is correct, not a bug:
-                              flexible spending never overdraws — it trades depletion risk for income
-                              VOLATILITY. At high flexibility read `income_cv` / `ce_income`, not
-                              shortfall, to judge tail risk.
-  withdrawal_rate           : the flexible-spending fraction of the live balance (used only when
-                              flexibility > 0). E.g. 0.04 = spend 4% of current balance per year.
+  withdrawal_rate           : first-year withdrawal as a fraction of the balance at retirement
+                              (default 0.04). Below ~0.03 the portfolio almost never runs out,
+                              every allocation pays about the same and the optimum is noise.
+  floor, ceiling            : how far a later year's withdrawal may fall below / rise above the
+                              first year's (fractions; the floor-and-ceiling rule of
+                              retirement/withdrawal_strategies.py). Each year plans
+                              `withdrawal_rate` × the current balance within those limits. Both 0
+                              (default) = the first year's real amount every year, the "4% rule".
+                              A deep floor (0.9) almost never runs out: it trades shortfall for
+                              income VOLATILITY, so read `income_cv` / `ce_income` there.
   guaranteed_income         : guaranteed real annual income in retirement (CPP/OAS/DB, in dollars).
-                              Acts like a bond you own outside the portfolio: the higher it is, the
-                              less the portfolio must fund. It is paid from `guaranteed_delay`
-                              years after retirement onward (default 0 = from retirement).
+                              Paid on top of the withdrawal, so it acts like a bond you own outside
+                              the portfolio: what is left to live on when the portfolio runs out.
+                              Paid from `guaranteed_delay` years after retirement onward (default
+                              0 = from retirement).
   guaranteed_delay          : years between retirement and the first guaranteed-income payment
-                              (e.g. retire at 60, CPP/OAS at 65 → 5). The target stays gross, so
-                              the portfolio funds the whole target during this bridge; inside
-                              u(c) bridge consumption is floored at `guaranteed_income` (the
-                              shortfall itself is still counted).
+                              (e.g. retire at 60, CPP/OAS at 65 → 5). Income is the withdrawal
+                              alone during this bridge; inside u(c) bridge consumption is floored
+                              at `guaranteed_income` (the shortfall itself is still counted).
   bequest_weight, bequest_offset :
                               optional bequest motive θ·u(final balance + k) with the same γ,
                               added once to each path's retirement utility (not discounted).
-                              θ = 0 (default) = money left at death is worth nothing. k defaults to
-                              `target_income` (about one year of spending) and keeps u finite when
-                              nothing is left.
-  target_income             : the household's real annual spending target in retirement (dollars).
+                              θ = 0 (default) = money left at death is worth nothing. k (default
+                              $60,000, about one year of spending) keeps u finite when nothing is
+                              left.
   annual_contribution       : real annual savings added during accumulation (dollars).
   current_savings           : portfolio balance at the start of accumulation (dollars).
   alloc_curve               : the capital-market assumptions, as anchors
@@ -94,16 +91,16 @@ KEY INPUTS
                               8 = very cautious. The user's chosen γ is their retirement-spending risk
                               aversion: higher γ penalizes low retirement-spending outcomes more
                               heavily across simulated market scenarios. This is distinct from
-                              spending flexibility, which controls how spending responds to portfolio
+                              the floor and ceiling, which control how spending responds to portfolio
                               value. There is no separate current or accumulation γ. With
-                              flexibility=0, γ barely changes the allocation because the plan is
-                              driven by avoiding shortfall years; γ matters once spending is flexible.
-  beta                      : annual time-discount factor (default 0.985 → ~1.5% time preference).
+                              floor=ceiling=0, γ mostly moves the working years: the retirement
+                              glide is driven by avoiding shortfall years.
+  beta                      : annual time-discount factor (default 0.98 → ~2% time preference).
                               Applied within retirement only: the first retirement year has weight 1,
                               then each year receives β times the previous year's weight. Choose 1 to
-                              value all retirement years equally, 0.985 for a modest preference for
-                              earlier years, or 0.97 to strongly prioritize early retirement. Over
-                              30 years, the final-year weights are about 100%, 65%, and 41%.
+                              value all retirement years equally, 0.98 for a modest preference for
+                              earlier years, or 0.95 to strongly prioritize early retirement. Over
+                              30 years, the final-year weights are about 100%, 56%, and 23%.
                               Accumulation years are not discounted.
 
   history, sampler          : research hooks. ``history`` replaces the JST load (forward-block still
@@ -112,7 +109,7 @@ KEY INPUTS
 USAGE
 -----
   from analysis.glide_path.recommender import recommend_glide_path
-  rec = recommend_glide_path(accum_years=30, retire_years=30, flexibility=0.0,
+  rec = recommend_glide_path(accum_years=40, retire_years=30, withdrawal_rate=0.04,
                              guaranteed_income=20_000, interval=1)
   print(rec["schedule"])
 
@@ -142,8 +139,8 @@ from analysis.glide_path.markets import (  # noqa: E402  (after the sys.path fix
     build_market,
 )
 from analysis.glide_path.simulate import (  # noqa: E402
+    BEQUEST_OFFSET,
     Lifecycle,
-    drawdown_outcomes,
     expected_utility,
     path_outcomes,
     tie_middle_argmax,
@@ -155,7 +152,6 @@ __all__ = ["DATASETS", "CMA_CURVE", "RETURN_MODES", "TENT_WINDOW", "BlockLayout"
 SELECT_SEED_OFFSET = 4242  # flat-comparator selection sample (also evaluate_path's sample)
 EVAL_SEED_OFFSET = 9999    # independent evaluation sample
 MIN_STATS_PATHS = 40_000
-OVER_FUNDED_TOL = 0.005    # every constant within 0.5% of target CE and < 0.5% shortfall
 
 
 # ── step layout + coordinate ascent ───────────────────────────────────────────
@@ -237,8 +233,8 @@ def describe_shape(weights, accum_years, layout, flat_band):
     """Accumulation/retirement slopes and the tent (lowest equity within 15 years of retirement).
 
     The final retirement step is left out of the retirement slope and the tent when at least two
-    steps remain: without a bequest motive its allocation is either objective-neutral (flex=1) or
-    a weak-gradient horizon optimum, not advice. The tent looks 15 years either side of
+    steps remain: without a bequest motive its allocation is a weak-gradient horizon optimum, not
+    advice. The tent looks 15 years either side of
     retirement; ties go to the retirement side, then to the year nearest retirement. ``tent_i``
     is a year index from the start of the plan."""
     acc, ret = weights[:accum_years], weights[accum_years:]
@@ -256,13 +252,30 @@ def describe_shape(weights, accum_years, layout, flat_band):
 
 
 # ── public API ────────────────────────────────────────────────────────────────
-def _validate(*, flexibility, guaranteed_income, target_income, interval, accum_years,
-              retire_years, grid_step, max_leverage, retirement_max_equity, curve_mean_basis,
-              guaranteed_delay=0, bequest_weight=0.0, bequest_offset=None):
+def _validate_household(*, withdrawal_rate, floor, ceiling, current_savings, annual_contribution, beta):
+    if not (0.0 < withdrawal_rate <= 1.0):
+        raise ValueError("withdrawal_rate must be a fraction in (0, 1]")
+    if not (0.0 <= floor <= 1.0):
+        raise ValueError("floor must be a fraction in [0, 1]")
+    if not (0.0 <= ceiling <= 2.0):
+        raise ValueError("ceiling must be a fraction in [0, 2]")
+    if not (math.isfinite(current_savings) and current_savings >= 0):
+        raise ValueError("current_savings must be a finite value >= 0")
+    if not (math.isfinite(annual_contribution) and annual_contribution >= 0):
+        raise ValueError("annual_contribution must be a finite value >= 0")
+    if not (0.0 < beta <= 1.0):
+        raise ValueError("beta must be in (0, 1]")
+
+
+def _validate(*, withdrawal_rate, floor, ceiling, guaranteed_income, current_savings,
+              annual_contribution, beta, interval, accum_years, retire_years, grid_step, max_leverage,
+              retirement_max_equity, curve_mean_basis, guaranteed_delay=0, bequest_weight=0.0,
+              bequest_offset=BEQUEST_OFFSET):
     if accum_years < 0 or retire_years < 1:
         raise ValueError("accum_years must be >= 0 and retire_years must be >= 1")
-    if not (0.0 <= flexibility <= 1.0):
-        raise ValueError("flexibility must be in [0, 1]")
+    _validate_household(withdrawal_rate=withdrawal_rate, floor=floor, ceiling=ceiling,
+                        current_savings=current_savings, annual_contribution=annual_contribution,
+                        beta=beta)
     if curve_mean_basis not in ("geometric", "arithmetic"):
         raise ValueError("curve_mean_basis must be 'geometric' or 'arithmetic'")
     if not math.isfinite(guaranteed_income) or guaranteed_income < 0:
@@ -271,17 +284,12 @@ def _validate(*, flexibility, guaranteed_income, target_income, interval, accum_
         raise ValueError("interval must be >= 1 year")
     if not (math.isfinite(bequest_weight) and bequest_weight >= 0):
         raise ValueError("bequest_weight must be a finite value >= 0")
-    if bequest_weight > 0 and bequest_offset is not None and not bequest_offset > 0:
+    if bequest_weight > 0 and not bequest_offset > 0:
         raise ValueError("bequest_offset must be > 0 when bequest_weight > 0")
     if int(guaranteed_delay) != guaranteed_delay or not (0 <= guaranteed_delay < max(retire_years, 1)):
         raise ValueError("guaranteed_delay must be a whole number of years in [0, retire_years)")
-    # A bridge does not break the tie: bridge years are floored at the guaranteed amount.
-    if flexibility == 0.0 and guaranteed_income >= target_income and bequest_weight == 0.0:
-        raise ValueError(
-            "allocation undetermined: guaranteed income covers the target, spending is not "
-            "flexible (flexibility=0) and there is no bequest motive; raise the target, set "
-            "flexibility > 0 or add a bequest weight"
-        )
+    if current_savings == 0 and (accum_years == 0 or annual_contribution == 0):
+        raise ValueError("allocation undetermined: there are no savings to withdraw from")
     if not (grid_step <= max_leverage <= 3.0):
         raise ValueError("max_leverage must be in [grid_step, 3.0] (1.0 = no leverage)")
     if not (0.0 <= retirement_max_equity <= max_leverage):
@@ -289,9 +297,9 @@ def _validate(*, flexibility, guaranteed_income, target_income, interval, accum_
 
 
 def recommend_glide_path(
-    accum_years: int = 30,
+    accum_years: int = 40,
     retire_years: int = 30,
-    flexibility: float = 0,
+    withdrawal_rate: float = 0.04,
     guaranteed_income: float = 20_000.0,
     alloc_curve: Sequence[tuple] = CMA_CURVE,
     interval: int = 5,
@@ -312,16 +320,16 @@ def recommend_glide_path(
     retirement_max_equity: float | None = None,
     borrow_cost: float = 2.0,
     # household (real dollars)
-    current_savings: float = 100_000.0,
-    annual_contribution: float = 15_000.0,
-    target_income: float = 60_000.0,
-    withdrawal_rate: float = 0.04,
+    current_savings: float = 0.0,
+    annual_contribution: float = 10_000.0,
+    floor: float = 0.0,
+    ceiling: float = 0.0,
     guaranteed_delay: int = 0,
     # preferences
     gamma: float = 4.0,
-    beta: float = 0.985,
+    beta: float = 0.98,
     bequest_weight: float = 0.0,
-    bequest_offset: float | None = None,
+    bequest_offset: float = BEQUEST_OFFSET,
     # optimizer / Monte Carlo
     n_paths: int = 15_000,
     grid_step: float = 0.05,
@@ -342,23 +350,20 @@ def recommend_glide_path(
       ce_income, depletion, income_cv : the glide's outcomes on the independent evaluation sample
       welfare_ce, median_bequest : CE including the bequest term (= ce_income when θ = 0) and the
                         median balance left at the end of the plan; flat_* twins for the constant
-      drawdown_depletion, expected_retirement_balance : retirement-only view from the median
-                        (geometric-growth) retirement balance
-      flat_equity_pct, flat_ce_income, flat_depletion, flat_drawdown_depletion : the best single
-                        constant weight (chosen on its own selection sample) and its outcomes
-      initial_target_draw, funding_ratio : year-1 portfolio draw and its share of the expected
-                        balance (at flexibility=1 `target_income` is ignored)
-      over_funded     : True when (θ = 0) every constant weight already delivers the target (CE
-                        within 0.5% of it, < 0.5% shortfall): the allocation does not change
-                        income, so decide by bequest or retire earlier. The reported weights are
-                        then the middle of a tie, not an optimum.
+      median_income, bad_case_income : median and 5th percentile over paths of the average yearly
+                        retirement income (guaranteed income plus withdrawals)
+      median_retirement_balance, first_year_withdrawal : median balance at retirement and
+                        `withdrawal_rate` × it
+      flat_equity_pct, flat_ce_income, flat_depletion, … : the best single constant weight
+                        (chosen on its own selection sample) and its outcomes
       flat_curve      : (if return_flat_curve) CE/depletion of every constant weight
       params          : echo of the resolved inputs + market metadata
     """
     if retirement_max_equity is None:
         retirement_max_equity = max_leverage
-    _validate(flexibility=flexibility, guaranteed_income=guaranteed_income,
-              target_income=target_income, interval=interval, accum_years=accum_years,
+    _validate(withdrawal_rate=withdrawal_rate, floor=floor, ceiling=ceiling,
+              guaranteed_income=guaranteed_income, current_savings=current_savings,
+              annual_contribution=annual_contribution, beta=beta, interval=interval, accum_years=accum_years,
               retire_years=retire_years, grid_step=grid_step, max_leverage=max_leverage,
               retirement_max_equity=retirement_max_equity, curve_mean_basis=curve_mean_basis,
               guaranteed_delay=guaranteed_delay, bequest_weight=bequest_weight,
@@ -371,9 +376,8 @@ def recommend_glide_path(
     )
     life = Lifecycle.build(
         accum_years=accum_years, retire_years=retire_years, current_savings=current_savings,
-        annual_contribution=annual_contribution, target_income=target_income,
-        guaranteed_income=guaranteed_income, flexibility=flexibility,
-        withdrawal_rate=withdrawal_rate, gamma=gamma, beta=beta,
+        annual_contribution=annual_contribution, guaranteed_income=guaranteed_income,
+        withdrawal_rate=withdrawal_rate, floor=floor, ceiling=ceiling, gamma=gamma, beta=beta,
         guaranteed_delay=guaranteed_delay, bequest_weight=bequest_weight,
         bequest_offset=bequest_offset,
     )
@@ -392,7 +396,6 @@ def recommend_glide_path(
     n_stats = max(n_paths, MIN_STATS_PATHS)
     eval_sample = market.sample(n_years, n_stats, seed + EVAL_SEED_OFFSET)
     st = path_outcomes(weights, eval_sample, market, life)
-    drawdown_st = drawdown_outcomes(weights, eval_sample, market, life)
 
     # 3. Best single constant weight, chosen on its own selection sample (selecting on the
     #    evaluation sample would hand it an argmax advantage over the fixed glide), then scored
@@ -402,14 +405,7 @@ def recommend_glide_path(
     flat_stats = [path_outcomes(_constant_paths(w, n_years), select_sample, market, life)
                   for w in flat_candidates]
     best_flat = flat_candidates[tie_middle_argmax([s["total_utility"] for s in flat_stats])]
-    over_funded = bequest_weight == 0.0 and all(
-        abs(s["ce_income"] / target_income - 1.0) <= OVER_FUNDED_TOL
-        and s["depletion"] < OVER_FUNDED_TOL
-        for s in flat_stats
-    )
     flat_st = path_outcomes(_constant_paths(best_flat, n_years), eval_sample, market, life)
-    flat_drawdown_st = drawdown_outcomes(_constant_paths(best_flat, n_years), eval_sample,
-                                         market, life)
 
     shape = describe_shape(weights, accum_years, layout, flat_band)
     tent_i = shape["tent_i"]
@@ -422,12 +418,6 @@ def recommend_glide_path(
             entry["age_start"] = start_age + s
         schedule.append(entry)
 
-    expected_balance = drawdown_st["start_balance"]
-    initial_target_draw = (
-        (1.0 - flexibility) * life.gap[0] + flexibility * withdrawal_rate * expected_balance
-        if retire_years else 0.0
-    )
-    funding_ratio = initial_target_draw / expected_balance if expected_balance > 0 else None
     tent_label = "tent_age" if start_age is not None else "tent_year"
     result = {
         "schedule": schedule,
@@ -444,20 +434,20 @@ def recommend_glide_path(
         "flat_welfare_ce": (round(flat_st["welfare_ce"], 0)
                             if math.isfinite(flat_st["welfare_ce"]) else None),
         "flat_median_bequest": round(flat_st["median_bequest"], 0),
-        "over_funded": bool(over_funded),
         "depletion": round(st["depletion"], 4),
-        "drawdown_depletion": round(drawdown_st["depletion"], 4),
-        "expected_retirement_balance": round(expected_balance, 0),
-        "initial_target_draw": round(float(initial_target_draw), 0),
-        "funding_ratio": round(float(funding_ratio), 4) if funding_ratio is not None else None,
         "flat_depletion": round(flat_st["depletion"], 4),
-        "flat_drawdown_depletion": round(flat_drawdown_st["depletion"], 4),
+        "median_income": round(st["median_income"], 0),
+        "bad_case_income": round(st["bad_case_income"], 0),
+        "flat_median_income": round(flat_st["median_income"], 0),
+        "flat_bad_case_income": round(flat_st["bad_case_income"], 0),
+        "median_retirement_balance": round(st["median_retirement_balance"], 0),
+        "flat_median_retirement_balance": round(flat_st["median_retirement_balance"], 0),
+        "first_year_withdrawal": round(withdrawal_rate * st["median_retirement_balance"], 0),
         "income_cv": round(st["income_cv"], 4),
         "params": {
             "accum_years": accum_years, "retire_years": retire_years,
-            "flexibility": flexibility, "guaranteed_income": guaranteed_income,
-            "target_income": target_income, "guaranteed": guaranteed_income,
-            "portfolio_income_gap": float(target_income - guaranteed_income), "interval": interval,
+            "withdrawal_rate": withdrawal_rate, "floor": floor, "ceiling": ceiling,
+            "guaranteed_income": guaranteed_income, "interval": interval,
             "gamma": gamma, "curve_mean_basis": curve_mean_basis,
             "guaranteed_delay": guaranteed_delay, "bequest_weight": bequest_weight,
             "bequest_offset": float(life.bequest_offset),
@@ -478,9 +468,9 @@ def recommend_glide_path(
 
 def evaluate_path(
     weights,
-    accum_years: int = 30,
+    accum_years: int = 40,
     retire_years: int = 30,
-    flexibility: float = 0,
+    withdrawal_rate: float = 0.04,
     guaranteed_income: float = 20_000.0,
     alloc_curve: Sequence[tuple] = CMA_CURVE,
     *,
@@ -495,15 +485,15 @@ def evaluate_path(
     history=None,
     sampler=None,
     borrow_cost: float = 2.0,
-    current_savings: float = 100_000.0,
-    annual_contribution: float = 15_000.0,
-    target_income: float = 60_000.0,
-    withdrawal_rate: float = 0.04,
+    current_savings: float = 0.0,
+    annual_contribution: float = 10_000.0,
+    floor: float = 0.0,
+    ceiling: float = 0.0,
     guaranteed_delay: int = 0,
     gamma: float = 4.0,
-    beta: float = 0.985,
+    beta: float = 0.98,
     bequest_weight: float = 0.0,
-    bequest_offset: float | None = None,
+    bequest_offset: float = BEQUEST_OFFSET,
     n_paths: int = 15_000,
     seed: int = 20260602,
     # Optimizer-only arguments, accepted so callers can share one kwargs dict with
@@ -522,8 +512,9 @@ def evaluate_path(
     if weights.shape != (accum_years + retire_years,):
         raise ValueError(f"weights must have shape ({accum_years + retire_years},), "
                          f"got {weights.shape}")
-    if not (0.0 <= flexibility <= 1.0):
-        raise ValueError("flexibility must be in [0, 1]")
+    _validate_household(withdrawal_rate=withdrawal_rate, floor=floor, ceiling=ceiling,
+                        current_savings=current_savings, annual_contribution=annual_contribution,
+                        beta=beta)
     market = build_market(
         return_mode, alloc_curve, inflation, returns_in_percent, borrow_cost, block_years, history,
         curve_mean_basis=curve_mean_basis, dataset=dataset, exclude_countries=exclude_countries,
@@ -531,9 +522,8 @@ def evaluate_path(
     )
     life = Lifecycle.build(
         accum_years=accum_years, retire_years=retire_years, current_savings=current_savings,
-        annual_contribution=annual_contribution, target_income=target_income,
-        guaranteed_income=guaranteed_income, flexibility=flexibility,
-        withdrawal_rate=withdrawal_rate, gamma=gamma, beta=beta,
+        annual_contribution=annual_contribution, guaranteed_income=guaranteed_income,
+        withdrawal_rate=withdrawal_rate, floor=floor, ceiling=ceiling, gamma=gamma, beta=beta,
         guaranteed_delay=guaranteed_delay, bequest_weight=bequest_weight,
         bequest_offset=bequest_offset,
     )
