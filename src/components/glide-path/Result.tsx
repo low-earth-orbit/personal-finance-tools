@@ -16,13 +16,21 @@ import { Eyebrow, Figure, FigureStrip, Notice } from "@/components/shared/Figure
 import FieldLabel from "@/components/shared/FieldLabel";
 import { formatCAD } from "@/utils/format";
 import {
+  ALLOCATION_KINDS,
+  outcomesByKind,
   pickRecommendation,
   SHORTFALL_HIGHLIGHT_THRESHOLD,
   SIMPLICITY_CE_THRESHOLD,
   SIMPLICITY_SHORTFALL_THRESHOLD,
 } from "@/utils/glide-path/recommendation";
 import { MIN_GUARANTEED_INCOME } from "@/utils/glide-path/presets";
-import type { GlidePathInput, GlidePathResult, SlopeDir } from "@/utils/glide-path/types";
+import type {
+  AllocationKind,
+  AllocationOutcomes,
+  GlidePathInput,
+  GlidePathResult,
+  SlopeDir,
+} from "@/utils/glide-path/types";
 
 interface ResultProps {
   input: GlidePathInput;
@@ -58,7 +66,16 @@ const CE_BEFORE_GUARANTEED_HELP = ` Each year before your guaranteed income star
 /** CE income below this share of the median income gets a note on what pulls it down. */
 const CE_PULLED_DOWN = 0.6;
 
-const SAME_ALLOCATION_NOTE = "The optimized glide path is this same constant allocation.";
+/** Each allocation as the subject of a sentence. */
+const KIND_NAME: Record<AllocationKind, string> = {
+  constant: "the best constant allocation",
+  twoNumber: "the best two-number allocation",
+  glide: "the optimized glide path",
+};
+
+/** The simplicity rule's two thresholds, as they read in a sentence. */
+const CE_LIMIT = `${SIMPLICITY_CE_THRESHOLD * 100}%`;
+const SHORTFALL_LIMIT = `${SIMPLICITY_SHORTFALL_THRESHOLD * 100} point`;
 
 /** Opacity of a result whose inputs have changed since it was generated. */
 const STALE_OPACITY = 0.55;
@@ -127,29 +144,38 @@ function GlideShape({
   );
 }
 
-/** One-line description of an allocation's shape: glide-path badges or the flat-weight sentence. */
+/** An equity weight as a stock/bond mix; above 100% it is borrowed money, with no bonds. */
+function mixLabel(equityPct: number): string {
+  const bonds = 100 - equityPct;
+  return bonds >= 0 ? `${equityPct}% stocks / ${bonds}% bonds` : `${equityPct}% equity`;
+}
+
+/** Description of an allocation's shape: glide-path badges, or a sentence for the simpler two. */
 function ShapeSummary({
   kind,
   input,
   result,
-  flatPct,
   compact = false,
 }: {
-  kind: "glide" | "constant";
+  kind: AllocationKind;
   input: GlidePathInput;
   result: GlidePathResult;
-  flatPct: number;
   compact?: boolean;
 }) {
   if (kind === "glide") {
     return <GlideShape input={input} result={result} compact={compact} />;
   }
-  const bonds = 100 - flatPct;
-  const mix = bonds >= 0 ? `${flatPct}% stocks / ${bonds}% bonds` : `${flatPct}% equity`;
+  const { workingPct, retirementPct } = result.twoNumber;
   return (
     <Text size="sm" c="dimmed">
-      Hold {mix} at every age
-      {compact ? "." : " — the simplest schedule to follow."}
+      {kind === "constant"
+        ? `Hold ${mixLabel(result.flatEquityPct)} at every age`
+        : `Hold ${mixLabel(workingPct)} while working, then ${mixLabel(retirementPct)} from ${input.startAge + result.params.accumYears}`}
+      {compact
+        ? "."
+        : kind === "constant"
+          ? " — the simplest schedule to follow."
+          : " — two numbers, with one change at retirement."}
     </Text>
   );
 }
@@ -203,29 +229,24 @@ function CompactStat({
   );
 }
 
-interface OptionStats {
-  /** Median balance at retirement, which the first-year withdrawal is a share of. */
-  retirementBalance: number;
-  ceIncome: number;
+/** One allocation's outcomes, and what its notes need to know about them. */
+interface OptionStats extends AllocationOutcomes {
   ceDegenerate: boolean;
   /** Guaranteed income starts after retirement. */
   waitsForGuaranteed: boolean;
   /** It does, and it is more than the median first-year withdrawal. */
   lowIncomeAtFirst: boolean;
-  /** CE including the bequest term; shown only when a bequest weight is set. */
-  welfareCe: number | null;
-  medianIncome: number;
-  badCaseIncome: number;
-  shortfall: number;
-  medianBequest: number;
+  /** Show CE including the bequest term: only when a bequest weight is set. */
+  showWelfare: boolean;
 }
 
 /** The balance one option reaches at retirement, and the first withdrawal it pays for. */
 function FundingLine({ stats, withdrawalRate }: { stats: OptionStats; withdrawalRate: number }) {
   return (
     <Text size="sm" c="dimmed">
-      Median balance at retirement ≈ {formatCAD(stats.retirementBalance)} · First-year withdrawal at{" "}
-      {withdrawalRate}% ≈ {formatCAD((stats.retirementBalance * withdrawalRate) / 100)}
+      Median balance at retirement ≈ {formatCAD(stats.medianRetirementBalance)} · First-year
+      withdrawal at {withdrawalRate}% ≈{" "}
+      {formatCAD((stats.medianRetirementBalance * withdrawalRate) / 100)}
     </Text>
   );
 }
@@ -233,7 +254,8 @@ function FundingLine({ stats, withdrawalRate }: { stats: OptionStats; withdrawal
 /** Note under CE income: what sets the score. */
 function ceNote(stats: OptionStats): string {
   if (stats.ceDegenerate) return "bad tails overwhelm the score";
-  if (stats.welfareCe != null) return `${formatCAD(stats.welfareCe)}/yr including what you leave`;
+  if (stats.showWelfare && stats.welfareCe != null)
+    return `${formatCAD(stats.welfareCe)}/yr including what you leave`;
   // The lowest-income years set the score: those after a portfolio runs out, even in few paths, or
   // those before guaranteed income starts. The second kind dominates when the median withdrawal is
   // below guaranteed income; above it either can, so the note names neither.
@@ -242,8 +264,8 @@ function ceNote(stats: OptionStats): string {
     return "pulled down by the years before guaranteed income starts";
   }
   if (pulledDown && stats.waitsForGuaranteed) return "pulled down by the lowest-income years";
-  if (pulledDown && stats.shortfall > 0) {
-    return stats.shortfall < SHORTFALL_HIGHLIGHT_THRESHOLD
+  if (pulledDown && stats.depletion > 0) {
+    return stats.depletion < SHORTFALL_HIGHLIGHT_THRESHOLD
       ? "pulled down by the few simulations that run out"
       : "pulled down by the simulations that run out";
   }
@@ -255,9 +277,9 @@ function OutcomeMetrics({ stats, compact = false }: { stats: OptionStats; compac
   const ceValue = stats.ceDegenerate ? "Tail-dominated" : `${formatCAD(stats.ceIncome)}/yr`;
   const medianValue = `${formatCAD(stats.medianIncome)}/yr`;
   const badCaseValue = `${formatCAD(stats.badCaseIncome)}/yr`;
-  const shortfallValue = `${(stats.shortfall * 100).toFixed(1)}%`;
+  const shortfallValue = `${(stats.depletion * 100).toFixed(1)}%`;
   const bequestValue = formatCAD(stats.medianBequest);
-  const shortfallFlag = stats.shortfall >= SHORTFALL_HIGHLIGHT_THRESHOLD;
+  const shortfallFlag = stats.depletion >= SHORTFALL_HIGHLIGHT_THRESHOLD;
 
   if (compact) {
     return (
@@ -374,69 +396,68 @@ export default function Result({
     );
   }
 
-  const reco = pickRecommendation(input, result);
-  const flatPct = Math.round(result.flatEquityPct);
-  const incomeDegenerate = reco.glideBad;
-  const flatDegenerate = reco.flatBad;
-  const showWelfare = result.params.bequestWeight > 0;
-  const { guaranteed, guaranteedDelay, withdrawalRate } = result.params;
+  const { pick, tailDominated } = pickRecommendation(input, result);
+  const outcomes = outcomesByKind(result);
+  const { accumYears, guaranteed, guaranteedDelay, withdrawalRate, bequestWeight } = result.params;
+  const { workingPct, retirementPct } = result.twoNumber;
   const waitsForGuaranteed = guaranteedDelay > 0;
-  const lowIncomeAtFirst = (retirementBalance: number) =>
-    waitsForGuaranteed && (retirementBalance * withdrawalRate) / 100 < guaranteed;
 
-  const glide = {
-    kind: "glide" as const,
-    title: "Optimized glide path",
-    stats: {
-      retirementBalance: result.medianRetirementBalance,
-      ceIncome: result.ceIncome,
-      ceDegenerate: incomeDegenerate,
-      waitsForGuaranteed,
-      lowIncomeAtFirst: lowIncomeAtFirst(result.medianRetirementBalance),
-      welfareCe: showWelfare ? result.welfareCe : null,
-      medianIncome: result.medianIncome,
-      badCaseIncome: result.badCaseIncome,
-      shortfall: result.depletion,
-      medianBequest: result.medianBequest,
-    },
+  const titles: Record<AllocationKind, string> = {
+    constant: `Constant ${result.flatEquityPct}% equity`,
+    twoNumber: `${workingPct}% equity until ${input.startAge + accumYears}, then ${retirementPct}%`,
+    glide: "Optimized glide path",
   };
-  const constant = {
-    kind: "constant" as const,
-    title: `Constant ${flatPct}% equity`,
-    stats: {
-      retirementBalance: result.flatMedianRetirementBalance,
-      ceIncome: result.flatCeIncome,
-      ceDegenerate: flatDegenerate,
+  const statsFor = (kind: AllocationKind): OptionStats => {
+    const firstWithdrawal = (outcomes[kind].medianRetirementBalance * withdrawalRate) / 100;
+    return {
+      ...outcomes[kind],
+      ceDegenerate: tailDominated[kind],
       waitsForGuaranteed,
-      lowIncomeAtFirst: lowIncomeAtFirst(result.flatMedianRetirementBalance),
-      welfareCe: showWelfare ? result.flatWelfareCe : null,
-      medianIncome: result.flatMedianIncome,
-      badCaseIncome: result.flatBadCaseIncome,
-      shortfall: result.flatDepletion,
-      medianBequest: result.flatMedianBequest,
-    },
+      lowIncomeAtFirst: waitsForGuaranteed && firstWithdrawal < guaranteed,
+      showWelfare: bequestWeight > 0,
+    };
   };
-  // The optimizer often settles on one weight for every step (flexible spending, high withdrawal
-  // rates). The glide path and the constant allocation are then the same schedule with the same
-  // outcomes, so it is shown once.
-  const glideIsConstant = result.equityByYear.every(
-    (w) => Math.abs(w * 100 - result.flatEquityPct) < 1e-6,
-  );
-  const primary = reco.preferConstant ? constant : glide;
-  const secondary = reco.preferConstant ? glide : constant;
+
+  // The searches often settle on the same schedule (flexible spending, high withdrawal rates). It
+  // then has one set of outcomes, so it is shown once, under its simplest name.
+  const weightAt: Record<AllocationKind, (year: number) => number> = {
+    constant: () => result.flatEquityPct,
+    twoNumber: (year) => (year < accumYears ? workingPct : retirementPct),
+    glide: (year) => result.equityByYear[year] * 100,
+  };
+  const sameSchedule = (a: AllocationKind, b: AllocationKind) =>
+    result.equityByYear.every((_, year) => Math.abs(weightAt[a](year) - weightAt[b](year)) < 1e-6);
+  const simplestName = (kind: AllocationKind) =>
+    ALLOCATION_KINDS.find((simpler) => sameSchedule(simpler, kind)) ?? kind;
+  const shown = ALLOCATION_KINDS.filter((kind) => simplestName(kind) === kind).reverse();
+  /** Says which other searches ended on this schedule, or null when none did. */
+  const sameNote = (kind: AllocationKind): string | null => {
+    const others = ALLOCATION_KINDS.filter((k) => k !== kind && simplestName(k) === kind);
+    if (others.length === 0) return null;
+    const names = others.map((k) => KIND_NAME[k]).join(" and ");
+    return `${names[0].toUpperCase()}${names.slice(1)} ${others.length > 1 ? "are" : "is"} this same allocation.`;
+  };
+
   const planNeedsAdjustment =
-    !reco.inconclusive && primary.stats.shortfall >= SHORTFALL_HIGHLIGHT_THRESHOLD;
-  const showNeutralOptions = reco.inconclusive || planNeedsAdjustment;
+    pick != null && outcomes[pick].depletion >= SHORTFALL_HIGHLIGHT_THRESHOLD;
+  const showNeutralOptions = pick == null || planNeedsAdjustment;
 
-  const reasonText = glideIsConstant
-    ? SAME_ALLOCATION_NOTE
-    : reco.preferConstant
-      ? reco.glideBad
-        ? "The model prefers the constant allocation because the glide path's CE income is tail-dominated."
-        : `The model prefers the constant allocation because the optimized glide path is not clearly better (within ${SIMPLICITY_CE_THRESHOLD * 100}% on CE income and ${SIMPLICITY_SHORTFALL_THRESHOLD * 100} point on shortfall).`
-      : reco.flatBad
-        ? "The model prefers the glide path because the constant allocation's CE income is tail-dominated."
-        : "The model prefers the glide path because the constant allocation trails it.";
+  /** Why the simplicity rule picked `kind`. */
+  const reasonFor = (kind: AllocationKind): string => {
+    const gap = `more than ${CE_LIMIT} of CE income or ${SHORTFALL_LIMIT} of shortfall`;
+    const reasons: Record<AllocationKind, string | null> = {
+      constant:
+        shown.length > 1
+          ? `The model prefers the constant allocation because nothing more detailed is clearly better (within ${CE_LIMIT} on CE income and ${SHORTFALL_LIMIT} on shortfall).`
+          : null,
+      twoNumber: `The model prefers the two-number allocation: holding one weight for life would give up ${gap}, and a more detailed path would not add that much.`,
+      glide: `The model prefers the glide path because a simpler allocation would give up ${gap}.`,
+    };
+    const leftOut = shown
+      .filter((k) => tailDominated[k])
+      .map((k) => `CE income is tail-dominated for ${KIND_NAME[k]}, so it is left out.`);
+    return [reasons[kind], sameNote(kind), ...leftOut].filter(Boolean).join(" ");
+  };
 
   return (
     <Stack gap="lg" pos="relative">
@@ -482,7 +503,7 @@ export default function Result({
           </Notice>
         )}
 
-        {reco.inconclusive && (
+        {pick == null && (
           <Stack gap="xs" pt="md" style={{ borderTop: "1px solid var(--pf-warn)" }}>
             <Eyebrow>Comparison inconclusive</Eyebrow>
             <Group gap="sm" wrap="nowrap" align="center">
@@ -499,9 +520,9 @@ export default function Result({
         )}
 
         {showNeutralOptions ? (
-          (glideIsConstant ? [constant] : [glide, constant]).map((option) => (
+          shown.map((kind) => (
             <Card
-              key={option.kind}
+              key={kind}
               withBorder
               radius="md"
               padding="lg"
@@ -509,14 +530,14 @@ export default function Result({
             >
               <Stack gap="md">
                 <Title order={3} fz={{ base: 22, sm: 26 }} style={{ letterSpacing: "-0.01em" }}>
-                  {option.title}
+                  {titles[kind]}
                 </Title>
-                <ShapeSummary kind={option.kind} input={input} result={result} flatPct={flatPct} />
-                <FundingLine stats={option.stats} withdrawalRate={result.params.withdrawalRate} />
-                <OutcomeMetrics stats={option.stats} />
-                {glideIsConstant && (
+                <ShapeSummary kind={kind} input={input} result={result} />
+                <FundingLine stats={statsFor(kind)} withdrawalRate={withdrawalRate} />
+                <OutcomeMetrics stats={statsFor(kind)} />
+                {sameNote(kind) && (
                   <Text size="xs" c="dimmed">
-                    {SAME_ALLOCATION_NOTE}
+                    {sameNote(kind)}
                   </Text>
                 )}
               </Stack>
@@ -542,51 +563,51 @@ export default function Result({
                       lh={1.1}
                       style={{ letterSpacing: "-0.02em" }}
                     >
-                      {primary.title}
+                      {titles[pick]}
                     </Title>
                   </Group>
                 </Stack>
 
-                <ShapeSummary kind={primary.kind} input={input} result={result} flatPct={flatPct} />
-                <FundingLine stats={primary.stats} withdrawalRate={result.params.withdrawalRate} />
+                <ShapeSummary kind={pick} input={input} result={result} />
+                <FundingLine stats={statsFor(pick)} withdrawalRate={withdrawalRate} />
 
-                <OutcomeMetrics stats={primary.stats} />
+                <OutcomeMetrics stats={statsFor(pick)} />
 
                 <Text size="sm" c="dimmed" maw="46rem">
-                  {reasonText} Research output under this model&apos;s assumptions, not personal
-                  advice.
+                  {reasonFor(pick)} Research output under this model&apos;s assumptions, not
+                  personal advice.
                 </Text>
               </Stack>
             </Card>
 
-            {/* Secondary — the alternative, compact. */}
-            {!glideIsConstant && (
-              <Card
-                withBorder
-                radius="md"
-                padding="md"
-                style={{ borderTop: "1px solid var(--pf-hairline)" }}
-              >
-                <Stack gap="xs">
-                  <Eyebrow>Alternative — {secondary.title}</Eyebrow>
-                  <ShapeSummary
-                    kind={secondary.kind}
-                    input={input}
-                    result={result}
-                    flatPct={flatPct}
-                    compact
-                  />
-                  <OutcomeMetrics stats={secondary.stats} compact />
-                </Stack>
-              </Card>
-            )}
+            {/* The alternatives, compact. */}
+            {shown
+              .filter((kind) => kind !== pick)
+              .map((kind) => (
+                <Card
+                  key={kind}
+                  withBorder
+                  radius="md"
+                  padding="md"
+                  style={{ borderTop: "1px solid var(--pf-hairline)" }}
+                >
+                  <Stack gap="xs">
+                    <Eyebrow>Alternative — {titles[kind]}</Eyebrow>
+                    <ShapeSummary kind={kind} input={input} result={result} compact />
+                    <OutcomeMetrics stats={statsFor(kind)} compact />
+                  </Stack>
+                </Card>
+              ))}
           </>
         )}
 
         <GlidePathChart
           input={input}
           result={result}
-          showConstant={showNeutralOptions || !flatDegenerate}
+          showConstant={showNeutralOptions || !tailDominated.constant}
+          showTwoNumber={
+            shown.includes("twoNumber") && (showNeutralOptions || !tailDominated.twoNumber)
+          }
         />
       </Stack>
 

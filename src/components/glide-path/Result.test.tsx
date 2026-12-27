@@ -4,9 +4,13 @@ import Result from "./Result";
 import { DEFAULTS } from "@/utils/glide-path/presets";
 import type { GlidePathResult } from "@/utils/glide-path/types";
 
-/** A coherent default result; override fields (and individual params) per test. */
-type ResultOverrides = Partial<Omit<GlidePathResult, "params">> & {
+/**
+ * A coherent default result; override fields (and individual params) per test. The two-number
+ * allocation repeats the constant weight unless a test gives it weights of its own.
+ */
+type ResultOverrides = Partial<Omit<GlidePathResult, "params" | "twoNumber">> & {
   params?: Partial<GlidePathResult["params"]>;
+  twoNumber?: Partial<GlidePathResult["twoNumber"]>;
 };
 function makeResult(o: ResultOverrides = {}): GlidePathResult {
   const params = {
@@ -28,7 +32,7 @@ function makeResult(o: ResultOverrides = {}): GlidePathResult {
     ceilingPct: 0,
     ...o.params,
   };
-  return {
+  const base: Omit<GlidePathResult, "twoNumber"> = {
     schedule: [
       {
         step: 0,
@@ -69,6 +73,21 @@ function makeResult(o: ResultOverrides = {}): GlidePathResult {
     flatMedianBequest: 640000,
     ...o,
     params,
+  };
+  return {
+    ...base,
+    twoNumber: {
+      workingPct: base.flatEquityPct,
+      retirementPct: base.flatEquityPct,
+      ceIncome: base.flatCeIncome,
+      welfareCe: base.flatWelfareCe,
+      medianBequest: base.flatMedianBequest,
+      medianIncome: base.flatMedianIncome,
+      badCaseIncome: base.flatBadCaseIncome,
+      depletion: base.flatDepletion,
+      medianRetirementBalance: base.flatMedianRetirementBalance,
+      ...o.twoNumber,
+    },
   };
 }
 
@@ -127,25 +146,102 @@ describe("glide-path Result", () => {
   });
 
   it("shows one allocation when the optimized glide path is the constant weight", () => {
-    const same = makeResult({
+    const same = {
       equityByYear: Array.from({ length: 70 }, () => 1),
       flatEquityPct: 100,
       flatCeIncome: 50000,
       flatDepletion: 0.05,
-    });
-    const { unmount } = renderResult(same);
+    };
+    const { unmount } = renderResult(makeResult(same));
     expect(screen.getByText("Constant 100% equity")).toBeInTheDocument();
     expect(screen.queryByText(/Alternative/)).toBeNull();
     expect(
-      screen.getByText(/The optimized glide path is this same constant allocation\./),
+      screen.getByText(
+        /The best two-number allocation and the optimized glide path are this same allocation\./,
+      ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/Best two numbers/)).toBeNull();
     unmount();
 
     // High shortfall shows the options without a preference: still only one card.
-    renderResult({ ...same, depletion: 0.4, flatDepletion: 0.4 });
+    renderResult(makeResult({ ...same, depletion: 0.4, flatDepletion: 0.4 }));
     expect(screen.queryByText(/preferred allocation/i)).toBeNull();
     expect(screen.queryByRole("heading", { name: "Optimized glide path" })).toBeNull();
     expect(screen.getAllByRole("heading", { name: "Constant 100% equity" })).toHaveLength(1);
+  });
+
+  describe("two-number allocation", () => {
+    const twoNumber = {
+      workingPct: 100,
+      retirementPct: 55,
+      ceIncome: 52000,
+      medianIncome: 59000,
+      badCaseIncome: 34000,
+      depletion: 0.052,
+      medianRetirementBalance: 1300000,
+      medianBequest: 700000,
+    };
+
+    it("leads when it beats the constant and the glide adds little", () => {
+      renderResult(makeResult({ ceIncome: 52200, twoNumber }));
+
+      expect(
+        screen.getByRole("heading", { name: "100% equity until 65, then 55%" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/while working, then/)).toHaveTextContent(
+        "Hold 100% stocks / 0% bonds while working, then 55% stocks / 45% bonds from 65",
+      );
+      expect(screen.getByText(/Median balance at retirement/)).toHaveTextContent(
+        "Median balance at retirement ≈ $1,300,000 · First-year withdrawal at 4% ≈ $52,000",
+      );
+      for (const figure of ["$52,000/yr", "$59,000/yr", "$34,000/yr", "5.2%", "$700,000"]) {
+        expect(screen.getByText(figure)).toBeInTheDocument();
+      }
+      expect(screen.getByText(/The model prefers the two-number allocation/)).toHaveTextContent(
+        "holding one weight for life would give up more than 1% of CE income or 1 point of shortfall, and a more detailed path would not add that much",
+      );
+      expect(screen.getByText("Alternative — Optimized glide path")).toBeInTheDocument();
+      expect(screen.getByText("Alternative — Constant 60% equity")).toBeInTheDocument();
+      expect(screen.getByText("Best two numbers: 100%, then 55%")).toBeInTheDocument();
+    });
+
+    it("is an alternative when the glide or the constant leads", () => {
+      const title = "Alternative — 100% equity until 65, then 55%";
+      const glide = renderResult(makeResult({ ceIncome: 60000, twoNumber }));
+      expect(screen.getByRole("heading", { name: "Optimized glide path" })).toBeInTheDocument();
+      expect(screen.getByText(title)).toBeInTheDocument();
+      glide.unmount();
+
+      renderResult(makeResult({ flatCeIncome: 51900, ceIncome: 52200, twoNumber }));
+      expect(screen.getByRole("heading", { name: "Constant 60% equity" })).toBeInTheDocument();
+      expect(screen.getByText(title)).toBeInTheDocument();
+    });
+
+    it("is shown once when the glide path is the same two weights", () => {
+      // The default glide holds 80% for 40 years, then 50%.
+      const same = { ...twoNumber, workingPct: 80, retirementPct: 50 };
+      renderResult(makeResult({ ceIncome: 52000, depletion: 0.052, twoNumber: same }));
+
+      expect(
+        screen.getByRole("heading", { name: "80% equity until 65, then 50%" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Alternative — Optimized glide path")).toBeNull();
+      expect(
+        screen.getByText(/The optimized glide path is this same allocation\./),
+      ).toBeInTheDocument();
+    });
+
+    it("gets a full card when shortfall is too high to prefer any", () => {
+      const high = { depletion: 0.3, flatDepletion: 0.3 };
+      renderResult(makeResult({ ...high, twoNumber: { ...twoNumber, depletion: 0.3 } }));
+
+      expect(screen.queryByText(/preferred allocation/i)).toBeNull();
+      expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+        "Optimized glide path",
+        "100% equity until 65, then 55%",
+        "Constant 60% equity",
+      ]);
+    });
   });
 
   it("prefers the constant allocation when CE income is within 1%", () => {
@@ -243,7 +339,7 @@ describe("glide-path Result", () => {
     expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
     expect(
       screen.getByText(
-        /The model prefers the glide path because the constant allocation trails it/i,
+        /The model prefers the glide path because a simpler allocation would give up more than 1% of CE income or 1 point of shortfall/i,
       ),
     ).toBeInTheDocument();
   });
@@ -355,7 +451,9 @@ describe("glide-path Result", () => {
     renderResult(makeResult({ ceIncome: 95, flatCeIncome: 50000 }), NO_GUARANTEED_INCOME);
 
     expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
-    expect(screen.getByText(/glide path's CE income is tail-dominated/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/CE income is tail-dominated for the optimized glide path/i),
+    ).toHaveTextContent(/The model prefers the constant allocation/);
     expect(screen.queryByText(/Comparison inconclusive/i)).toBeNull();
   });
 
@@ -364,8 +462,8 @@ describe("glide-path Result", () => {
 
     expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/constant allocation's CE income is tail-dominated/i),
-    ).toBeInTheDocument();
+      screen.getByText(/CE income is tail-dominated for the best constant allocation/i),
+    ).toHaveTextContent(/The model prefers the glide path/);
     expect(screen.queryByText(/Comparison inconclusive/i)).toBeNull();
   });
 

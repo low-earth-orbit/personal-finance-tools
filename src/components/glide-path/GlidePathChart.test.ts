@@ -27,12 +27,16 @@ describe("buildGlidePathChartData", () => {
       { startAge: 35, planningAge: 95 },
       {
         equityByYear: Array.from({ length: 60 }, () => 0.6),
+        twoNumber: { workingPct: 90, retirementPct: 50 },
         params: { accumYears: 30 },
       },
     );
 
     expect(data).toHaveLength(61);
     expect(data.at(-2)).toMatchObject({ age: 94, equity: 60 });
-    expect(data.at(-1)).toEqual({ age: 95, equity: 60, phase: "retire" });
+    expect(data.at(-1)).toEqual({ age: 95, equity: 60, twoNumber: 50, phase: "retire" });
+    // The two-number line changes in the first retirement year.
+    expect(data[29]).toMatchObject({ age: 64, twoNumber: 90, phase: "accum" });
+    expect(data[30]).toMatchObject({ age: 65, twoNumber: 50, phase: "retire" });
   });
 });

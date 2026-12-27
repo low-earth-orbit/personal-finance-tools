@@ -54,6 +54,7 @@ const SELECT_SEED = 0xc2b2ae35;
 const MIN_OPT_PATHS = 200;
 export const MAX_OPT_PATHS = 50000;
 const MAX_STATS_PATHS = 8000;
+const MAX_PASSES = 6; // sweeps of the coordinate ascent; it stops early once nothing changes
 const BAD_CASE = 0.05; // percentile of average retirement income reported as the bad case
 
 // ── small numeric helpers ─────────────────────────────────────────────────────
@@ -359,30 +360,34 @@ function computeStats(yearIdx: Int32Array, ctx: SimCtx, gamma: number): PathStat
 }
 
 // ── coordinate ascent ─────────────────────────────────────────────────────────
+/** Best single weight for every year (grid index 0..maxG); exact ties take the middle one. */
+function bestConstant(ctx: SimCtx, maxG: number): number {
+  const yearIdx = new Int32Array(ctx.accumYears + ctx.retireYears);
+  const utility = new Float64Array(maxG + 1);
+  for (let g = 0; g <= maxG; g++) {
+    yearIdx.fill(g);
+    utility[g] = meanUtility(yearIdx, ctx);
+  }
+  return tieMiddleArgmax(utility);
+}
+
+/**
+ * Best weight of each block (runs of years that share one weight), improved one block at a time
+ * from `startG` in every block.
+ */
 function optimize(
   ctx: SimCtx,
   blockStart: Int32Array,
   blockEnd: Int32Array,
   blockOfYear: Int32Array,
   maxGridByBlock: Int32Array,
-  maxPasses: number,
+  startG: number,
 ): Int32Array {
   const { n } = ctx;
   const nYears = ctx.accumYears + ctx.retireYears;
   const nBlocks = blockStart.length;
-  const yearIdx = new Int32Array(nYears);
-
-  // Flat init: the best single weight applied to every year (shape-neutral start); exact
-  // ties take the middle tied weight.
-  const maxFlatG = Math.min(...Array.from(maxGridByBlock));
-  const flatU = new Float64Array(maxFlatG + 1);
-  for (let g = 0; g <= maxFlatG; g++) {
-    yearIdx.fill(g);
-    flatU[g] = meanUtility(yearIdx, ctx);
-  }
-  const bestFlatG = tieMiddleArgmax(flatU);
-  const blockIdx = new Int32Array(nBlocks).fill(bestFlatG);
-  for (let i = 0; i < nYears; i++) yearIdx[i] = blockIdx[blockOfYear[i]];
+  const blockIdx = new Int32Array(nBlocks).fill(startG);
+  const yearIdx = expand(blockIdx, blockOfYear, nYears);
 
   const checkpoint: Checkpoint = {
     year: 0,
@@ -391,7 +396,7 @@ function optimize(
     u: new Float64Array(n),
   };
   const candidateU = new Float64Array(Math.max(...Array.from(maxGridByBlock)) + 1);
-  for (let pass = 0; pass < maxPasses; pass++) {
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
     const forward = pass % 2 === 0;
     let changed = false;
     for (let k = 0; k < nBlocks; k++) {
@@ -571,7 +576,6 @@ export function recommendGlidePath(
 
   const nOpt = clampPathCount(input.numPaths, MIN_OPT_PATHS, MAX_OPT_PATHS);
   const nStats = MAX_STATS_PATHS;
-  const passes = 6;
   // Offset all seeds by the re-roll nonce so a new draw is independent yet reproducible.
   // seed = 0 leaves the base seeds untouched (the canonical draw).
   const optSeed = (SEED + Math.imul(seed, 0x9e3779b9)) >>> 0;
@@ -614,7 +618,14 @@ export function recommendGlidePath(
   const ctxSelect: SimCtx = { ...ctxBase, ...sample(nStats, selectSeed) };
 
   // ── optimization + out-of-sample stats ───────────────────────────────────────
-  const blockIdx = optimize(ctx, blockStart, blockEnd, blockOfYear, maxGridByBlock, passes);
+  const blockIdx = optimize(
+    ctx,
+    blockStart,
+    blockEnd,
+    blockOfYear,
+    maxGridByBlock,
+    bestConstant(ctx, retirementMaxGrid), // a flat start favours no shape
+  );
   const yearIdx = expand(blockIdx, blockOfYear, nYears);
   const weights: number[] = [];
   for (let i = 0; i < nYears; i++) weights.push(grid[yearIdx[i]]);
@@ -631,15 +642,23 @@ export function recommendGlidePath(
   // advantage over the fixed glide). The winner is then scored on the same stats sample
   // as the glide. The raw optimized glide is still returned and charted; the UI can
   // recommend this flatter comparator when it is materially better.
-  const flatIdx = new Int32Array(nYears);
-  const flatU = new Float64Array(retirementMaxGrid + 1);
-  for (let g = 0; g <= retirementMaxGrid; g++) {
-    flatIdx.fill(g);
-    flatU[g] = meanUtility(flatIdx, ctxSelect);
-  }
-  const bestFlatG = tieMiddleArgmax(flatU);
-  flatIdx.fill(bestFlatG);
-  const flatStats = computeStats(flatIdx, ctxStats, gamma);
+  const bestFlatG = bestConstant(ctxSelect, retirementMaxGrid);
+  const flatStats = computeStats(new Int32Array(nYears).fill(bestFlatG), ctxStats, gamma);
+
+  // ── best two-number allocation: one weight while working, one in retirement ──
+  // The same search with one block per phase, picked on the selection sample and scored on the
+  // stats sample like the constant weight. It starts from that weight, so on the selection sample
+  // it never scores below it.
+  const phaseOfYear = new Int32Array(nYears).fill(1, accumYears);
+  const phaseIdx = optimize(
+    ctxSelect,
+    Int32Array.of(0, accumYears),
+    Int32Array.of(accumYears, nYears),
+    phaseOfYear,
+    Int32Array.of(G - 1, retirementMaxGrid),
+    bestFlatG,
+  );
+  const twoNumberStats = computeStats(expand(phaseIdx, phaseOfYear, nYears), ctxStats, gamma);
 
   // ── schedule + shape descriptors ─────────────────────────────────────────────
   const schedule: ScheduleBlock[] = [];
@@ -660,6 +679,19 @@ export function recommendGlidePath(
 
   return {
     schedule,
+    twoNumber: {
+      workingPct: Math.round(grid[phaseIdx[0]] * 1000) / 10,
+      retirementPct: Math.round(grid[phaseIdx[1]] * 1000) / 10,
+      ceIncome: Math.round(twoNumberStats.ceIncome),
+      welfareCe: Number.isFinite(twoNumberStats.welfareCe)
+        ? Math.round(twoNumberStats.welfareCe)
+        : null,
+      medianBequest: Math.round(twoNumberStats.medianBequest),
+      medianIncome: Math.round(twoNumberStats.medianIncome),
+      badCaseIncome: Math.round(twoNumberStats.badCaseIncome),
+      depletion: Math.round(twoNumberStats.depletion * 1e4) / 1e4,
+      medianRetirementBalance: Math.round(twoNumberStats.medianRetirementBalance),
+    },
     equityByYear: weights.map((w) => Math.round(w * 1e4) / 1e4),
     accumDir,
     retireDir,

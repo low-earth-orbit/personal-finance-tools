@@ -163,6 +163,32 @@ function bestConstant(input: GlidePathInput, returns: Returns, n: number) {
   return best(scores) * STEP;
 }
 
+/** Per-year weights of a two-number allocation given in %. */
+function phases(input: GlidePathInput, working: number, retirement: number) {
+  return [
+    ...Array<number>(input.retirementAge - input.startAge).fill(working / 100),
+    ...Array<number>(input.planningAge - input.retirementAge).fill(retirement / 100),
+  ];
+}
+
+/** Coordinate ascent over the pair, from the best constant weight, simulating the whole life. */
+function bestPair(input: GlidePathInput, returns: Returns, n: number, constantPct: number) {
+  const pair = [constantPct, constantPct];
+  for (let pass = 0; pass < 6; pass++) {
+    const before = pair.join();
+    for (const phase of pass % 2 ? [1, 0] : [0, 1]) {
+      const scores: number[] = [];
+      for (let pct = 0; pct <= input.maxEquityPct; pct += STEP) {
+        pair[phase] = pct;
+        scores.push(simulate(input, phases(input, pair[0], pair[1]), returns, n).utility);
+      }
+      pair[phase] = best(scores) * STEP;
+    }
+    if (pair.join() === before) break;
+  }
+  return pair;
+}
+
 /** Coordinate ascent from the best constant weight, simulating the whole life at each try. */
 function bestGlide(input: GlidePathInput, returns: Returns) {
   const saving = input.retirementAge - input.startAge;
@@ -245,17 +271,16 @@ describe("recommendGlidePath against a plain simulation of the same draws", () =
       const draw = (base: number, step: number, n: number) =>
         drawReturns(input, mode, base + Math.imul(seed, step), n);
       const glide = bestGlide(input, draw(0x9e3779b9, 0x9e3779b9, PATHS));
-      const constantPct = bestConstant(
-        input,
-        draw(0xc2b2ae35, 0x27d4eb2f, STATS_PATHS),
-        STATS_PATHS,
-      );
+      const selection = draw(0xc2b2ae35, 0x27d4eb2f, STATS_PATHS);
+      const constantPct = bestConstant(input, selection, STATS_PATHS);
+      const pair = bestPair(input, selection, STATS_PATHS, constantPct);
       const reported = draw(0x85ebca6b, 0x85ebca6b, STATS_PATHS);
 
       expect(result.equityByYear.map((w) => Math.round(w * 100))).toEqual(
         glide.map((w) => Math.round(w * 100)),
       );
       expect(result.flatEquityPct).toBe(constantPct);
+      expect([result.twoNumber.workingPct, result.twoNumber.retirementPct]).toEqual(pair);
 
       const g = simulate(input, glide, reported, STATS_PATHS);
       const c = simulate(
@@ -264,6 +289,7 @@ describe("recommendGlidePath against a plain simulation of the same draws", () =
         reported,
         STATS_PATHS,
       );
+      const two = simulate(input, phases(input, pair[0], pair[1]), reported, STATS_PATHS);
       expect(g.shortfall).toBeGreaterThan(0);
       // The engine rounds dollars to $1 and shortfall to 0.01 points.
       const dollars: [number, number][] = [
@@ -277,13 +303,19 @@ describe("recommendGlidePath against a plain simulation of the same draws", () =
         [result.flatBadCaseIncome, c.badCaseIncome],
         [result.flatMedianRetirementBalance, c.retirementBalance],
         [result.flatMedianBequest, c.finalBalance],
+        [result.twoNumber.ceIncome, two.ce],
+        [result.twoNumber.medianIncome, two.medianIncome],
+        [result.twoNumber.badCaseIncome, two.badCaseIncome],
+        [result.twoNumber.medianRetirementBalance, two.retirementBalance],
+        [result.twoNumber.medianBequest, two.finalBalance],
       ];
       for (const [engine, plain] of dollars) expect(Math.abs(engine - plain)).toBeLessThan(0.51);
       // One path in 8,000 is 0.0125 points, so a share can sit exactly between two rounded values.
       expect(Math.abs(result.depletion - g.shortfall)).toBeLessThan(0.000051);
       expect(Math.abs(result.flatDepletion - c.shortfall)).toBeLessThan(0.000051);
-      // The two plans differ, so a figure copied from one to the other would be caught.
-      expect(new Set([g.ce, c.ce]).size).toBe(2);
+      expect(Math.abs(result.twoNumber.depletion - two.shortfall)).toBeLessThan(0.000051);
+      // The plans differ, so a figure copied from one to another would be caught.
+      expect(new Set([g.ce, c.ce, two.ce]).size).toBe(3);
     },
     60_000,
   );
