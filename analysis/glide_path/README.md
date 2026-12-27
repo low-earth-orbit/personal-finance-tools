@@ -1,6 +1,6 @@
 # analysis/glide_path
 
-Python engine and research scripts for Lifecycle Allocation (`/glide-path`). Method and results: [`docs/glide-path/methodology.md`](../../docs/glide-path/methodology.md). The web app's TypeScript engine (`src/utils/glide-path/engine.ts`) implements the same model.
+Python engine and research scripts for Lifecycle Allocation (`/glide-path`). Method and results: [`docs/glide-path/methodology.md`](../../docs/glide-path/methodology.md). The web app's TypeScript engine (`src/utils/glide-path/engine.ts`) implements the same model; its simulated returns add a VR(10) input per asset, and at 1 and 1 they match `iid-mc` here.
 
 ## Modules
 

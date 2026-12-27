@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { recommendGlidePath } from "./engine";
-import { DEFAULTS, DEFAULT_ALLOC_CURVE, MIN_GUARANTEED_INCOME } from "./presets";
+import { DEFAULTS, MIN_GUARANTEED_INCOME } from "./presets";
 import type { GlidePathInput, GlidePathReturnMode } from "./types";
+import { CMA } from "@/utils/allocations";
 import { sampleBlockPaths } from "@/utils/jst/blockBootstrap";
 import { fillNormals } from "@/utils/rng";
 
@@ -17,41 +18,75 @@ const STEP = 5; // equity grid, % points
 /** Real portfolio return at an equity weight, in a simulation year, on a path. */
 type Returns = (weight: number, year: number, path: number) => number;
 
-/** Arithmetic real mean and volatility at each anchor weight, lowest equity first. */
-const anchors = DEFAULT_ALLOC_CURVE.map(([weight, returnPct, volPct]) => {
+/** Arithmetic real mean and volatility from a nominal compound return and volatility in %. */
+function realMoments(returnPct: number, volPct: number) {
   const growth = (1 + returnPct / 100) ** 2;
   const vol = volPct / 100;
   // Solve (1 + geometric) = m / sqrt(1 + (vol / m)²) for the arithmetic growth factor m.
   const m = Math.sqrt((growth + Math.sqrt(growth ** 2 + 4 * growth * vol ** 2)) / 2);
   const inflation = 1 + DEFAULTS.inflation / 100;
-  return { weight, mean: m / inflation - 1, vol: vol / inflation };
-}).sort((a, b) => a.weight - b.weight);
+  return { mean: m / inflation - 1, vol: vol / inflation };
+}
+
+/**
+ * The year-to-year correlation at which ten years' returns spread `ratio` times as widely (in
+ * variance) as ten independent years: the sum of the 10 × 10 correlation matrix, over 10.
+ */
+function yearlyCorrelation(ratio: number) {
+  let [low, high] = [-0.95, 0.95];
+  for (let i = 0; i < 60; i++) {
+    const middle = (low + high) / 2;
+    let sum = 0;
+    for (let a = 0; a < 10; a++) for (let b = 0; b < 10; b++) sum += middle ** Math.abs(a - b);
+    if (sum / 10 < ratio) low = middle;
+    else high = middle;
+  }
+  return (low + high) / 2;
+}
 
 function drawReturns(input: GlidePathInput, mode: GlidePathReturnMode, seed: number, n: number) {
   const years = input.planningAge - input.startAge;
   const borrow = input.borrowCost / 100;
+  const mix = (equity: (k: number) => number, bond: (k: number) => number): Returns => {
+    return (w, year, path) => {
+      const k = year * n + path;
+      return w * equity(k) + (1 - w) * (w > 1 ? borrow : bond(k));
+    };
+  };
   if (mode === "forward-block") {
     const { eqPaths, bdPaths } = sampleBlockPaths(years, n, seed >>> 0);
-    const returns: Returns = (w, year, path) => {
-      const equity = eqPaths[year * n + path];
-      const rest = w > 1 ? borrow : bdPaths[year * n + path];
-      return w * equity + (1 - w) * rest;
-    };
-    return returns;
-  }
-  const z = fillNormals(seed >>> 0, years * n);
-  const returns: Returns = (w, year, path) => {
-    const j = Math.max(
-      1,
-      anchors.findIndex((a) => w <= a.weight + 1e-12),
+    return mix(
+      (k) => eqPaths[k],
+      (k) => bdPaths[k],
     );
-    const [low, high] = [anchors[j - 1], anchors[j]];
-    const share = (w - low.weight) / (high.weight - low.weight);
-    const mean = low.mean + share * (high.mean - low.mean);
-    const vol = low.vol + share * (high.vol - low.vol);
-    return mean + vol * z[year * n + path];
-  };
-  return returns;
+  }
+  const stock = realMoments(CMA.stockReturn, CMA.stockVol);
+  const bond = realMoments(CMA.bondReturn, CMA.bondVol);
+  const [a, b] = [yearlyCorrelation(input.stockVr), yearlyCorrelation(input.bondVr)];
+  const [stockLeft, bondLeft] = [Math.sqrt(1 - a * a), Math.sqrt(1 - b * b)];
+  // Shocks correlate more than returns do when the two assets' memories differ.
+  const shock = (CMA.correlation * (1 - a * b)) / (stockLeft * bondLeft);
+  // Each year takes `n` consecutive numbers from its asset's stream, one per path.
+  const z1 = fillNormals(seed >>> 0, years * n);
+  const z2 = fillNormals((seed ^ 0x1b873593) >>> 0, years * n);
+  const equities = new Float64Array(years * n);
+  const bonds = new Float64Array(years * n);
+  for (let path = 0; path < n; path++) {
+    let [x, y] = [0, 0]; // each asset's standardized distance from its mean
+    for (let year = 0; year < years; year++) {
+      const [e1, e2] = [z1[year * n + path], z2[year * n + path]];
+      const rho = year === 0 ? CMA.correlation : shock;
+      const e = rho * e1 + Math.sqrt(1 - rho * rho) * e2;
+      x = year === 0 ? e1 : a * x + stockLeft * e1;
+      y = year === 0 ? e : b * y + bondLeft * e;
+      equities[year * n + path] = stock.mean + stock.vol * x;
+      bonds[year * n + path] = bond.mean + bond.vol * y;
+    }
+  }
+  return mix(
+    (k) => equities[k],
+    (k) => bonds[k],
+  );
 }
 
 function percentile(values: number[], q: number) {
@@ -158,12 +193,25 @@ describe("recommendGlidePath against a plain simulation of the same draws", () =
   // All retire before guaranteed income starts, and all run out on some paths.
   const early = { startAge: 50, retirementAge: 60, guaranteedStartAge: 65, planningAge: 85 };
   const cases: [string, Partial<GlidePathInput>, GlidePathReturnMode, number][] = [
-    ["constant dollars, iid", { ...early, withdrawalRate: 5 }, "iid-mc", 0],
+    ["constant dollars, simulated", { ...early, withdrawalRate: 5 }, "simulated", 0],
     [
-      "guaranteed income below the app's minimum",
-      { ...early, withdrawalRate: 5, guaranteedIncome: 5_000, startSavings: 0 },
-      "iid-mc",
+      "guaranteed income below the app's minimum, independent years",
+      {
+        ...early,
+        withdrawalRate: 5,
+        guaranteedIncome: 5_000,
+        startSavings: 0,
+        stockVr: 1,
+        bondVr: 1,
+      },
+      "simulated",
       0,
+    ],
+    [
+      "leverage with persistent stocks and mean-reverting bonds",
+      { ...early, withdrawalRate: 6, maxEquityPct: 150, gamma: 2, stockVr: 1.6, bondVr: 0.6 },
+      "simulated",
+      1,
     ],
     [
       "floor and ceiling with leverage, historical sequences, re-rolled",
@@ -231,8 +279,9 @@ describe("recommendGlidePath against a plain simulation of the same draws", () =
         [result.flatMedianBequest, c.finalBalance],
       ];
       for (const [engine, plain] of dollars) expect(Math.abs(engine - plain)).toBeLessThan(0.51);
-      expect(result.depletion).toBeCloseTo(g.shortfall, 4);
-      expect(result.flatDepletion).toBeCloseTo(c.shortfall, 4);
+      // One path in 8,000 is 0.0125 points, so a share can sit exactly between two rounded values.
+      expect(Math.abs(result.depletion - g.shortfall)).toBeLessThan(0.000051);
+      expect(Math.abs(result.flatDepletion - c.shortfall)).toBeLessThan(0.000051);
       // The two plans differ, so a figure copied from one to the other would be caught.
       expect(new Set([g.ce, c.ce]).size).toBe(2);
     },

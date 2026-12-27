@@ -84,13 +84,14 @@ export function saveInput(input: GlidePathInput): void {
 }
 
 const RETURN_MODE_KEY = "glide_return_mode";
-export const DEFAULT_RETURN_MODE: GlidePathReturnMode = "iid-mc";
+export const DEFAULT_RETURN_MODE: GlidePathReturnMode = "simulated";
 
+/** Saved return model; anything else (including the former "iid-mc") is the default. */
 export function loadReturnMode(): GlidePathReturnMode {
   if (typeof window === "undefined") return DEFAULT_RETURN_MODE;
   try {
     const raw = window.localStorage.getItem(RETURN_MODE_KEY);
-    if (raw === "iid-mc" || raw === "forward-block") return raw;
+    if (raw === "simulated" || raw === "forward-block") return raw;
   } catch {
     // ignore
   }

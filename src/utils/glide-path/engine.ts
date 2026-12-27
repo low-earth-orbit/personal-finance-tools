@@ -3,7 +3,7 @@
  *
  * Optimizes the equity weight at each interval step by Monte Carlo coordinate ascent under
  * common random numbers, maximizing expected discounted CRRA utility of retirement
- * consumption. Real (today's) dollars; nominal geometric curve means are converted to real
+ * consumption. Real (today's) dollars; nominal geometric returns are converted to real
  * arithmetic means before sampling; mid-year cash flow earns a half-year; a depleted
  * portfolio absorbs at zero.
  *
@@ -14,9 +14,10 @@
  * counts for no less than `MIN_GUARANTEED_INCOME`, so running out then has a finite cost. An optional bequest term θ·u(final balance + k)
  * uses the same γ. Supports leverage (equity weight > 1, borrowing at a real cost).
  *
- * Two sampling modes:
- *   "iid-mc" — iid normal returns from the forward-CMA curve (default; the no-recovery
- *     baseline — see docs/glide-path/methodology.md §3 and §3d).
+ * Two return models, both sampled as stock and bond paths that every mix shares:
+ *   "simulated" — the SWR tool's model (`generateAssetPaths`): each asset an AR(1) set by its
+ *     VR(10) input (the default). At 1 and 1 years are independent, the `iid-mc` mode of the
+ *     Python version (methodology §2).
  *   "forward-block" — stationary block bootstrap from JST pooled history rescaled to
  *     forward-CMA marginals (the historical-sequencing scenario).
  *
@@ -25,18 +26,16 @@
  * simulated once per scan, not once per candidate. Intended to run inside a Web Worker.
  */
 
-import { fillNormals } from "../rng";
 import { sampleBlockPaths } from "@/utils/jst/blockBootstrap";
+import { CMA } from "@/utils/allocations";
+import { generateAssetPaths } from "@/utils/swr/engine";
 import { floorCeilingWithdrawal } from "@/utils/withdrawal-strategies/engine";
 import {
   BEQUEST_OFFSET,
-  DEFAULT_ALLOC_CURVE,
   GRID_STEP,
   MIN_GUARANTEED_INCOME,
   withUnusedFieldsDefaulted,
-  type AllocAnchor,
 } from "./presets";
-import { realArithmeticFromNominalGeometric } from "@/utils/returns";
 import type {
   GlidePathInput,
   GlidePathResult,
@@ -58,18 +57,6 @@ const MAX_STATS_PATHS = 8000;
 const BAD_CASE = 0.05; // percentile of average retirement income reported as the bad case
 
 // ── small numeric helpers ─────────────────────────────────────────────────────
-/** Linear interpolation on ascending `xs`, clamped at the endpoints. */
-function interp(x: number, xs: number[], ys: number[]): number {
-  const n = xs.length;
-  if (x <= xs[0]) return ys[0];
-  if (x >= xs[n - 1]) return ys[n - 1];
-  let hi = 1;
-  while (hi < n && xs[hi] < x) hi++;
-  const lo = hi - 1;
-  const t = (x - xs[lo]) / (xs[hi] - xs[lo]);
-  return ys[lo] + t * (ys[hi] - ys[lo]);
-}
-
 function ceFromUtil(u: number, gamma: number): number {
   if (Math.abs(gamma - 1) < 1e-9) return Math.exp(u);
   const x = (1 - gamma) * u;
@@ -112,58 +99,42 @@ export function tieMiddleArgmax(values: ArrayLike<number>, rtol = 1e-12): number
   return tied[Math.floor(tied.length / 2)];
 }
 
-// ── return curve → per-grid (real arithmetic mean, vol) ───────────────────────
-/**
- * Precompute (real mean, vol) for every grid weight. For w > 1 (leverage): borrow (w-1)
- * at the real `borrowCostPct` to hold w in the all-equity portfolio — real mean
- * w·eq − (w−1)·borrow, vol w·eqVol.
- */
-function buildGridStats(
-  grid: Float64Array,
-  curve: AllocAnchor[],
-  inflationPct: number,
-  borrowCostPct: number,
-): {
-  gridMean: Float64Array;
-  gridVol: Float64Array;
-} {
-  const sorted = [...curve].sort((a, b) => a[0] - b[0]);
-  const cw = sorted.map((t) => t[0]);
-  const stats = sorted.map((t) => realArithmeticFromNominalGeometric(t[1], t[2], inflationPct));
-  const cmReal = stats.map((s) => s.mean);
-  const cv = stats.map((s) => s.vol);
-  const eqMean = interp(1, cw, cmReal);
-  const eqVol = interp(1, cw, cv);
-  const borrowReal = borrowCostPct / 100;
+// ── return paths ──────────────────────────────────────────────────────────────
+/** Nominal geometric return and volatility (%) of each asset, and their correlation. */
+export type MarketAssumptions = Record<keyof typeof CMA, number>;
 
-  const gridMean = new Float64Array(grid.length);
-  const gridVol = new Float64Array(grid.length);
-  for (let g = 0; g < grid.length; g++) {
-    const w = grid[g];
-    if (w > 1) {
-      gridMean[g] = w * eqMean - (w - 1) * borrowReal;
-      gridVol[g] = w * eqVol;
-    } else {
-      gridMean[g] = interp(w, cw, cmReal);
-      gridVol[g] = interp(w, cw, cv);
-    }
-  }
-  return { gridMean, gridVol };
+/** Real yearly stock and bond returns on one sample of paths, indexed [year * n + path]. */
+interface AssetSample {
+  n: number;
+  eqPaths: Float32Array;
+  bdPaths: Float32Array;
+}
+
+/** Turns a sample's seed into the seed of its bond stream (the stock stream uses it as is). */
+const BOND_STREAM = 0x1b873593;
+
+/** Paths from the SWR tool's simulated model. */
+function sampleSimulatedPaths(
+  input: GlidePathInput,
+  market: MarketAssumptions,
+  years: number,
+  n: number,
+  seed: number,
+): AssetSample {
+  const { stock, bond } = generateAssetPaths(
+    { ...market, inflationRate: input.inflation, stockVr: input.stockVr, bondVr: input.bondVr },
+    n,
+    years,
+    { stock: seed, bond: (seed ^ BOND_STREAM) >>> 0 },
+    "year",
+  );
+  return { n, eqPaths: Float32Array.from(stock), bdPaths: Float32Array.from(bond) };
 }
 
 // ── simulation context ────────────────────────────────────────────────────────
-interface SimCtx {
-  /** Sampling mode: "iid" = normal draws from curve; "block" = historical block paths. */
-  mode: "iid" | "block";
-  // iid mode — per-grid precomputed (mean, vol)
-  gridMean: Float64Array;
-  gridVol: Float64Array;
-  // block mode — equity weights per grid index + realized return paths
-  grid: Float64Array;
-  eqPaths: Float32Array; // [nYears * nPaths] row-major
-  bdPaths: Float32Array; // [nYears * nPaths] row-major
+interface SimCtx extends AssetSample {
+  grid: Float64Array; // equity weight per grid index
   borrowReal: number; // real cost of leverage (fraction)
-  // common
   accumYears: number;
   retireYears: number;
   disc: Float64Array; // beta^t, length retireYears
@@ -184,21 +155,14 @@ interface SimCtx {
   crra: (c: number) => number;
 }
 
-/** Real portfolio return in simulation year `i` on path `p` for grid index `idx`. */
-function portfolioReturn(
-  ctx: SimCtx,
-  idx: number,
-  i: number,
-  n: number,
-  p: number,
-  Z: Float64Array,
-): number {
-  if (ctx.mode === "block") {
-    const w = ctx.grid[idx];
-    const ep = ctx.eqPaths[i * n + p];
-    return w > 1 ? w * ep - (w - 1) * ctx.borrowReal : w * ep + (1 - w) * ctx.bdPaths[i * n + p];
-  }
-  return ctx.gridMean[idx] + ctx.gridVol[idx] * Z[i * n + p];
+/**
+ * Real return of the yearly rebalanced mix in simulation year `i` on path `p` for grid index
+ * `idx`. A weight above 1 holds no bonds and borrows the excess at `borrowReal`.
+ */
+function portfolioReturn(ctx: SimCtx, idx: number, i: number, p: number): number {
+  const w = ctx.grid[idx];
+  const k = i * ctx.n + p;
+  return w * ctx.eqPaths[k] + (1 - w) * (w > 1 ? ctx.borrowReal : ctx.bdPaths[k]);
 }
 
 /**
@@ -208,15 +172,13 @@ function portfolioReturn(
 function accumulate(
   yearIdx: Int32Array,
   ctx: SimCtx,
-  Z: Float64Array,
-  n: number,
   p: number,
   bal: number,
   fromYear: number,
   toYear: number,
 ) {
   for (let i = fromYear; i < toYear; i++) {
-    const r = portfolioReturn(ctx, yearIdx[i], i, n, p, Z);
+    const r = portfolioReturn(ctx, yearIdx[i], i, p);
     const grown = bal * (1 + r);
     bal = (grown < 0 ? 0 : grown) + ctx.contrib * (1 + r / 2);
   }
@@ -251,7 +213,7 @@ interface PathOutcomes {
 }
 
 /**
- * The single simulation kernel: run `n` paths of one per-year allocation (grid indices) from
+ * The single simulation kernel: run every path of one per-year allocation (grid indices) from
  * today and sum their outcomes.
  *
  * The first retirement year plans to withdraw wr × the balance at retirement; later years follow
@@ -267,13 +229,11 @@ interface PathOutcomes {
 function simulatePaths(
   yearIdx: Int32Array,
   ctx: SimCtx,
-  Z: Float64Array,
-  n: number,
   outcomes: PathOutcomes | null = null,
   from: Checkpoint | null = null,
   until: Checkpoint | null = null,
 ): PathTotals {
-  const { accumYears, retireYears, disc, guarArr, floorArr, noDrawU, wr, cut, raise } = ctx;
+  const { n, accumYears, retireYears, disc, guarArr, floorArr, noDrawU, wr, cut, raise } = ctx;
   const { guaranteed, guaranteedDelay } = ctx;
   const { crra, bequestWeight, bequestOffset } = ctx;
   const plannedWithdrawal = floorCeilingWithdrawal; // local: called once per path-year
@@ -290,7 +250,7 @@ function simulatePaths(
   for (let p = 0; p < n; p++) {
     let u = from ? from.u[p] : 0;
     let bal = from ? from.bal[p] : ctx.startSavings;
-    bal = accumulate(yearIdx, ctx, Z, n, p, bal, firstYear, accumEnd);
+    bal = accumulate(yearIdx, ctx, p, bal, firstYear, accumEnd);
     const first = firstYear > accumYears ? from!.first[p] : wr * bal;
     let bridgeU = 0;
     let fullU = 0;
@@ -306,7 +266,7 @@ function simulatePaths(
     let shortfall = first <= 0;
     for (let i = retireFrom; i < endYear; i++) {
       const t = i - accumYears;
-      const r = portfolioReturn(ctx, yearIdx[i], i, n, p, Z);
+      const r = portfolioReturn(ctx, yearIdx[i], i, p);
       let grown = bal * (1 + r);
       if (grown < 0) grown = 0;
       const planned = constantDollar ? first : plannedWithdrawal(bal, first, wr, cut, raise);
@@ -349,8 +309,8 @@ function simulatePaths(
 }
 
 /** Mean total utility (consumption + bequest) — the optimizer's objective. */
-function meanUtility(yearIdx: Int32Array, ctx: SimCtx, Z: Float64Array, n: number): number {
-  return simulatePaths(yearIdx, ctx, Z, n).utility / n;
+function meanUtility(yearIdx: Int32Array, ctx: SimCtx): number {
+  return simulatePaths(yearIdx, ctx).utility / ctx.n;
 }
 
 interface PathStats {
@@ -375,19 +335,14 @@ function percentile(values: Float64Array, q: number): number {
 }
 
 /** Out-of-sample outcome stats for a fixed per-year path, simulated from today. */
-function computeStats(
-  yearIdx: Int32Array,
-  ctx: SimCtx,
-  Z: Float64Array,
-  n: number,
-  gamma: number,
-): PathStats {
+function computeStats(yearIdx: Int32Array, ctx: SimCtx, gamma: number): PathStats {
+  const { n } = ctx;
   const outcomes: PathOutcomes = {
     income: new Float64Array(n),
     retirementBalance: new Float64Array(n),
     finalBalance: new Float64Array(n),
   };
-  const totals = simulatePaths(yearIdx, ctx, Z, n, outcomes);
+  const totals = simulatePaths(yearIdx, ctx, outcomes);
   let discSum = 0;
   for (let t = 0; t < ctx.retireYears; t++) discSum += ctx.disc[t];
   const { bequestWeight: theta, bequestOffset: k } = ctx;
@@ -406,14 +361,13 @@ function computeStats(
 // ── coordinate ascent ─────────────────────────────────────────────────────────
 function optimize(
   ctx: SimCtx,
-  Z: Float64Array,
-  n: number,
   blockStart: Int32Array,
   blockEnd: Int32Array,
   blockOfYear: Int32Array,
   maxGridByBlock: Int32Array,
   maxPasses: number,
 ): Int32Array {
+  const { n } = ctx;
   const nYears = ctx.accumYears + ctx.retireYears;
   const nBlocks = blockStart.length;
   const yearIdx = new Int32Array(nYears);
@@ -424,7 +378,7 @@ function optimize(
   const flatU = new Float64Array(maxFlatG + 1);
   for (let g = 0; g <= maxFlatG; g++) {
     yearIdx.fill(g);
-    flatU[g] = meanUtility(yearIdx, ctx, Z, n);
+    flatU[g] = meanUtility(yearIdx, ctx);
   }
   const bestFlatG = tieMiddleArgmax(flatU);
   const blockIdx = new Int32Array(nBlocks).fill(bestFlatG);
@@ -450,12 +404,12 @@ function optimize(
       let from: Checkpoint | null = null;
       if (s > 0) {
         checkpoint.year = s;
-        simulatePaths(yearIdx, ctx, Z, n, null, null, checkpoint);
+        simulatePaths(yearIdx, ctx, null, null, checkpoint);
         from = checkpoint;
       }
       for (let g = 0; g <= maxGridByBlock[b]; g++) {
         for (let i = s; i < e; i++) yearIdx[i] = g;
-        candidateU[g] = simulatePaths(yearIdx, ctx, Z, n, null, from).utility / n;
+        candidateU[g] = simulatePaths(yearIdx, ctx, null, from).utility / n;
       }
       const currentU = candidateU[currentG];
       const tol = 1e-12 * Math.abs(currentU); // relative: CRRA utilities can be ~1e-14
@@ -543,18 +497,17 @@ export function buildEquityGrid(maxLeverage: number): Float64Array {
  * and the out-of-sample stats. Intended to be called from the Web Worker.
  *
  * `returnMode`:
- *   "iid-mc" (default) — iid normal draws from the forward-CMA curve. The conservative
- *     no-recovery baseline; forward-block's flat-100% depends on the full-sample joint
- *     sequence structure (see methodology §3c–§3d for the era cuts and CE regret).
- *   "forward-block" — stationary block bootstrap from JST pooled history rescaled to
- *     forward-CMA marginals. Captures sequence risk (mean reversion, bond persistence)
- *     while honoring the user's return assumptions — the historical-sequencing scenario.
+ *   "simulated" (default) — normal returns around `market`, with the year-to-year memory of the
+ *     stockVr and bondVr inputs.
+ *   "forward-block" — stationary block bootstrap from JST pooled history, already rescaled to
+ *     the default assumptions, so `market` and the VR inputs are not used. Its near-flat 100%
+ *     depends on the full-sample joint sequence structure (methodology §3c–§3d).
  */
 export function recommendGlidePath(
   rawInput: GlidePathInput,
-  curve: AllocAnchor[] = DEFAULT_ALLOC_CURVE,
+  market: MarketAssumptions = CMA,
   seed = 0,
-  returnMode: GlidePathReturnMode = "iid-mc",
+  returnMode: GlidePathReturnMode = "simulated",
 ): GlidePathResult {
   // Hidden form fields may hold stale or invalid values; they must not reach the maths.
   const input = withUnusedFieldsDefaulted(rawInput);
@@ -573,7 +526,6 @@ export function recommendGlidePath(
   // Grid of candidate equity weights 0..maxLeverage (weights > 1 are leveraged).
   const grid = buildEquityGrid(maxLeverage);
   const G = grid.length;
-  const { gridMean, gridVol } = buildGridStats(grid, curve, input.inflation, input.borrowCost);
 
   // Guaranteed income starts `guaranteedDelay` years into retirement; income before then is the
   // withdrawal alone. Inside u(c), those bridge years count for at least the lowest guaranteed
@@ -626,50 +578,20 @@ export function recommendGlidePath(
   const statsSeed = (STATS_SEED + Math.imul(seed, 0x85ebca6b)) >>> 0;
   const selectSeed = (SELECT_SEED + Math.imul(seed, 0x27d4eb2f)) >>> 0;
 
-  // Build mode-specific samples for optimization, stats, and flat-comparator selection.
-  // iid: Box-Muller normals; block: stationary bootstrap from pre-rescaled JST history.
-  const isBlock = returnMode === "forward-block";
-  const borrowReal = input.borrowCost / 100;
-  let Z: Float64Array;
-  let Zf: Float64Array;
-  let Zs: Float64Array;
-  let optEqPaths: Float32Array;
-  let optBdPaths: Float32Array;
-  let stEqPaths: Float32Array;
-  let stBdPaths: Float32Array;
-  let selEqPaths: Float32Array;
-  let selBdPaths: Float32Array;
-
-  if (isBlock) {
-    Z = new Float64Array(0);
-    Zf = new Float64Array(0);
-    Zs = new Float64Array(0);
-    ({ eqPaths: optEqPaths, bdPaths: optBdPaths } = sampleBlockPaths(nYears, nOpt, optSeed));
-    ({ eqPaths: stEqPaths, bdPaths: stBdPaths } = sampleBlockPaths(nYears, nStats, statsSeed));
-    ({ eqPaths: selEqPaths, bdPaths: selBdPaths } = sampleBlockPaths(nYears, nStats, selectSeed));
-  } else {
-    Z = fillNormals(optSeed, nYears * nOpt);
-    Zf = fillNormals(statsSeed, nYears * nStats);
-    Zs = fillNormals(selectSeed, nYears * nStats);
-    optEqPaths = new Float32Array(0);
-    optBdPaths = new Float32Array(0);
-    stEqPaths = new Float32Array(0);
-    stBdPaths = new Float32Array(0);
-    selEqPaths = new Float32Array(0);
-    selBdPaths = new Float32Array(0);
-  }
+  const simulated = returnMode === "simulated";
+  const sample = (n: number, sampleSeed: number): AssetSample =>
+    simulated
+      ? sampleSimulatedPaths(input, market, nYears, n, sampleSeed)
+      : { n, ...sampleBlockPaths(nYears, n, sampleSeed) };
 
   const crra = crraUtility(gamma);
   const noDrawU = disc.map((d, t) => d * crra(Math.max(guarArr[t], floorArr[t], FLOOR)));
 
-  // Build the optimization context (opt paths), stats context (stats paths), and the
-  // flat-selection context. The three share everything except the sampled paths.
+  // One context to optimize, one to pick the constant weight and one to report outcomes. The
+  // three share everything except the sampled paths.
   const ctxBase = {
-    mode: isBlock ? ("block" as const) : ("iid" as const),
-    gridMean,
-    gridVol,
     grid,
-    borrowReal,
+    borrowReal: input.borrowCost / 100,
     accumYears,
     retireYears,
     disc,
@@ -687,38 +609,17 @@ export function recommendGlidePath(
     startSavings: input.startSavings,
     crra,
   };
-  const ctx: SimCtx = {
-    ...ctxBase,
-    eqPaths: optEqPaths,
-    bdPaths: optBdPaths,
-  };
-  const ctxStats: SimCtx = {
-    ...ctxBase,
-    eqPaths: stEqPaths,
-    bdPaths: stBdPaths,
-  };
-  const ctxSelect: SimCtx = {
-    ...ctxBase,
-    eqPaths: selEqPaths,
-    bdPaths: selBdPaths,
-  };
+  const ctx: SimCtx = { ...ctxBase, ...sample(nOpt, optSeed) };
+  const ctxStats: SimCtx = { ...ctxBase, ...sample(nStats, statsSeed) };
+  const ctxSelect: SimCtx = { ...ctxBase, ...sample(nStats, selectSeed) };
 
   // ── optimization + out-of-sample stats ───────────────────────────────────────
-  const blockIdx = optimize(
-    ctx,
-    Z,
-    nOpt,
-    blockStart,
-    blockEnd,
-    blockOfYear,
-    maxGridByBlock,
-    passes,
-  );
+  const blockIdx = optimize(ctx, blockStart, blockEnd, blockOfYear, maxGridByBlock, passes);
   const yearIdx = expand(blockIdx, blockOfYear, nYears);
   const weights: number[] = [];
   for (let i = 0; i < nYears; i++) weights.push(grid[yearIdx[i]]);
 
-  const st = computeStats(yearIdx, ctxStats, Zf, nStats, gamma);
+  const st = computeStats(yearIdx, ctxStats, gamma);
 
   // ── best single constant (flat) equity weight ────────────────────────────────
   // The glide path's edge over the best *constant* allocation is typically tiny, so we
@@ -734,11 +635,11 @@ export function recommendGlidePath(
   const flatU = new Float64Array(retirementMaxGrid + 1);
   for (let g = 0; g <= retirementMaxGrid; g++) {
     flatIdx.fill(g);
-    flatU[g] = meanUtility(flatIdx, ctxSelect, Zs, nStats);
+    flatU[g] = meanUtility(flatIdx, ctxSelect);
   }
   const bestFlatG = tieMiddleArgmax(flatU);
   flatIdx.fill(bestFlatG);
-  const flatStats = computeStats(flatIdx, ctxStats, Zf, nStats, gamma);
+  const flatStats = computeStats(flatIdx, ctxStats, gamma);
 
   // ── schedule + shape descriptors ─────────────────────────────────────────────
   const schedule: ScheduleBlock[] = [];
@@ -794,6 +695,8 @@ export function recommendGlidePath(
       gamma,
       interval,
       returnMode,
+      stockVr: simulated ? input.stockVr : null,
+      bondVr: simulated ? input.bondVr : null,
     },
   };
 }

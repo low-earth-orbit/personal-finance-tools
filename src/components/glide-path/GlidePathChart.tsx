@@ -205,7 +205,7 @@ export default function GlidePathChart({
       <Text size="xs" c="dimmed" mt="xs">
         {result.params.returnMode === "forward-block"
           ? "Paths: stationary block bootstrap from JST Macrohistory (16 countries, 1871–2020), rescaled to forward-CMA marginals."
-          : "Paths: IID normal draws from the forward-CMA capital-market curve."}
+          : `Paths: simulated from forward-CMA returns and volatilities, with VR(10) of ${result.params.stockVr} for stocks and ${result.params.bondVr} for bonds.`}
       </Text>
       {retirementDrop && (
         <Text size="xs" c="dimmed" mt="xs">

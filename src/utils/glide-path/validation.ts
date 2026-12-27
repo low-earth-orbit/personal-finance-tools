@@ -1,7 +1,13 @@
+import { FIELD_CONSTRAINTS as SWR_CONSTRAINTS } from "@/utils/swr/validation";
 import { FIELD_CONSTRAINTS as WITHDRAWAL_CONSTRAINTS } from "@/utils/withdrawal-strategies/validation";
 import { MAX_OPT_PATHS } from "./engine";
 import { DEFAULTS, MIN_GUARANTEED_INCOME, isBorrowCostUsed } from "./presets";
-import type { GlidePathErrors, GlidePathInput, GlidePathInputKey } from "./types";
+import type {
+  GlidePathErrors,
+  GlidePathInput,
+  GlidePathInputKey,
+  GlidePathReturnMode,
+} from "./types";
 
 interface Constraint {
   min: number;
@@ -55,6 +61,9 @@ export const FIELD_CONSTRAINTS: Record<GlidePathInputKey, Constraint> = {
   maxEquityPct: { min: 100, max: 200, step: 5, label: "Max equity %" },
   retirementMaxEquityPct: { min: 0, max: 200, step: 5, label: "Retirement max equity %" },
   borrowCost: { min: 0, max: 10, step: 0.25, label: "Borrow cost" },
+  // The SWR tool's simulated return model, with the same labels and limits.
+  stockVr: SWR_CONSTRAINTS.stockVr,
+  bondVr: SWR_CONSTRAINTS.bondVr,
   // Max matches the engine's MAX_OPT_PATHS hard cap
   numPaths: {
     min: 5000,
@@ -68,12 +77,19 @@ export const FIELD_CONSTRAINTS: Record<GlidePathInputKey, Constraint> = {
 
 const KEYS = Object.keys(DEFAULTS) as GlidePathInputKey[];
 
-export function validateGlidePathInput(input: GlidePathInput): GlidePathErrors {
+/** Inputs history sets under "forward-block"; the form hides them there and nothing reads them. */
+const SIMULATED_ONLY_KEYS: readonly GlidePathInputKey[] = ["stockVr", "bondVr"];
+
+export function validateGlidePathInput(
+  input: GlidePathInput,
+  returnMode: GlidePathReturnMode = "simulated",
+): GlidePathErrors {
   const errors: GlidePathErrors = {};
 
   for (const key of KEYS) {
     // The form hides the borrow cost when it cannot matter; a bad value must not block the result.
     if (key === "borrowCost" && !isBorrowCostUsed(input)) continue;
+    if (returnMode === "forward-block" && SIMULATED_ONLY_KEYS.includes(key)) continue;
     const value = input[key];
     const { min, max, label } = FIELD_CONSTRAINTS[key];
     if (typeof value !== "number" || Number.isNaN(value)) {

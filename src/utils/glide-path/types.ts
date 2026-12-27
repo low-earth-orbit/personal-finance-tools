@@ -95,10 +95,17 @@ export interface ResolvedParams {
   gamma: number;
   interval: number;
   returnMode: GlidePathReturnMode;
+  /** 10-year variance ratios of the simulated model; null under "forward-block". */
+  stockVr: number | null;
+  bondVr: number | null;
 }
 
-/** Return mode for the glide-path simulation engine. */
-export type GlidePathReturnMode = "forward-block" | "iid-mc";
+/**
+ * How yearly returns are generated. "simulated": the SWR tool's model, each asset an AR(1) set by
+ * its VR(10) input (1 = independent years). "forward-block": stationary block bootstrap of JST
+ * history rescaled to the same returns and volatilities.
+ */
+export type GlidePathReturnMode = "forward-block" | "simulated";
 
 /** Message sent to the glide-path Web Worker. */
 export interface GlidePathRequest {
@@ -106,7 +113,7 @@ export interface GlidePathRequest {
   requestId: number;
   /** Re-roll nonce: 0 = canonical draw; >0 reseeds the Monte Carlo to a new reproducible draw. */
   seed?: number;
-  /** Simulation engine. Defaults to "iid-mc" when omitted. */
+  /** Simulation engine. Defaults to "simulated" when omitted. */
   returnMode?: GlidePathReturnMode;
 }
 

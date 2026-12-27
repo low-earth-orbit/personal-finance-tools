@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULTS } from "./presets";
-import { loadInput, saveInput } from "./storage";
+import { loadInput, loadReturnMode, saveInput, saveReturnMode } from "./storage";
 
 afterEach(() => {
   window.localStorage.clear();
@@ -13,6 +13,18 @@ describe("glide-path storage", () => {
     saveInput(input);
 
     expect(loadInput()).toEqual(input);
+  });
+
+  it("gives plans saved before the VR inputs their defaults and the simulated model", () => {
+    const { stockVr: _stock, bondVr: _bond, ...former } = { ...DEFAULTS, gamma: 6 };
+    void [_stock, _bond];
+    window.localStorage.setItem("glide_input", JSON.stringify(former));
+    window.localStorage.setItem("glide_return_mode", "iid-mc");
+    expect(loadInput()).toEqual({ ...DEFAULTS, gamma: 6 });
+    expect(loadReturnMode()).toBe("simulated");
+
+    saveReturnMode("forward-block");
+    expect(loadReturnMode()).toBe("forward-block");
   });
 
   it("migrates the legacy pension percentage to a guaranteed-income amount", () => {
