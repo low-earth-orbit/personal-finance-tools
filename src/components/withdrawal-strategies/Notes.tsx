@@ -48,8 +48,8 @@ const Notes = () => {
         so for the same inputs constant dollar gives the rate in that tool&apos;s table. In the
         default simulated model, stocks and bonds are drawn from the returns, volatilities and
         correlation you set, and the variance ratio over 10 years, VR(10), sets their memory: 1
-        means each year is drawn without memory, below 1 means a bad decade tends to be followed by
-        recovery, above 1 means it tends to continue. Historical sequences replays blocks of about
+        means each year is drawn without memory, below 1 means bad years tend to be partly made up
+        later, above 1 means they tend to come in runs. Historical sequences replays blocks of about
         10 consecutive years from 16 countries, 1871–2020, rescaled to your returns and
         volatilities, so only the order of years and how stocks and bonds moved together come from
         history.
