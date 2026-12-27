@@ -16,10 +16,13 @@ import { CHART_AXIS, generateTicks } from "@/utils/charts";
 
 const ACCENT = "var(--pf-accent)";
 const INK = "var(--pf-ink)";
+const MUTED = "var(--pf-muted)";
 
 interface ChartPoint {
   age: number;
   equity: number;
+  /** Equity of the best two-number allocation. */
+  twoNumber: number;
   phase: "accum" | "retire";
 }
 
@@ -35,16 +38,19 @@ export function buildEquityAxis(maxEquityPct: number) {
 export function buildGlidePathChartData(
   input: Pick<GlidePathInput, "startAge" | "planningAge">,
   result: Pick<GlidePathResult, "equityByYear"> & {
+    twoNumber: Pick<GlidePathResult["twoNumber"], "workingPct" | "retirementPct">;
     params: Pick<GlidePathResult["params"], "accumYears">;
   },
 ): ChartPoint[] {
   const retireAge = input.startAge + result.params.accumYears;
   const data: ChartPoint[] = result.equityByYear.map((w, i) => {
     const age = input.startAge + i;
+    const working = age < retireAge;
     return {
       age,
       equity: Math.round(w * 1000) / 10,
-      phase: age < retireAge ? "accum" : "retire",
+      twoNumber: working ? result.twoNumber.workingPct : result.twoNumber.retirementPct,
+      phase: working ? "accum" : "retire",
     };
   });
 
@@ -58,7 +64,13 @@ export function buildGlidePathChartData(
   return data;
 }
 
-function ChartTooltip({ payload }: { payload?: { payload: ChartPoint }[] }) {
+export function ChartTooltip({
+  payload,
+  showTwoNumber,
+}: {
+  payload?: { payload: ChartPoint }[];
+  showTwoNumber: boolean;
+}) {
   if (!payload || payload.length === 0) return null;
   const p = payload[0].payload;
   return (
@@ -67,8 +79,9 @@ function ChartTooltip({ payload }: { payload?: { payload: ChartPoint }[] }) {
         Age {p.age}
       </Text>
       <Text size="sm" c="ledger">
-        Equity {p.equity.toFixed(0)}%
+        {showTwoNumber ? "Glide path" : "Equity"} {p.equity.toFixed(0)}%
       </Text>
+      {showTwoNumber && <Text size="sm">Two-number {p.twoNumber.toFixed(0)}%</Text>}
       <Text size="xs" c="dimmed">
         {p.phase === "accum" ? "Accumulation" : "Retirement"}
       </Text>
@@ -80,11 +93,14 @@ export default function GlidePathChart({
   input,
   result,
   showConstant = true,
+  showTwoNumber = true,
 }: {
   input: GlidePathInput;
   result: GlidePathResult;
   /** Hide the constant-equity reference line when that constant is itself degenerate. */
   showConstant?: boolean;
+  /** Hide the two-number line when it is degenerate or repeats the constant one. */
+  showTwoNumber?: boolean;
 }) {
   const retireAge = input.startAge + result.params.accumYears;
   const data = buildGlidePathChartData(input, result);
@@ -156,18 +172,18 @@ export default function GlidePathChart({
               tickFormatter={(v) => `${v}%`}
               {...CHART_AXIS}
             />
-            <Tooltip content={<ChartTooltip />} />
+            <Tooltip content={<ChartTooltip showTwoNumber={showTwoNumber} />} />
             <ReferenceLine x={retireAge} stroke={ACCENT} strokeDasharray="4 4" />
             {showConstant && (
               <ReferenceLine
                 y={result.flatEquityPct}
-                stroke={INK}
+                stroke={MUTED}
                 strokeWidth={2}
-                strokeDasharray="5 4"
+                strokeDasharray="2 4"
                 label={{
                   value: `Constant ${result.flatEquityPct.toFixed(0)}%`,
                   position: "insideTopLeft",
-                  fill: "var(--pf-ink)",
+                  fill: MUTED,
                   fontSize: 11,
                 }}
               />
@@ -180,6 +196,17 @@ export default function GlidePathChart({
               dot={false}
               isAnimationActive={false}
             />
+            {showTwoNumber && (
+              <Line
+                type="stepAfter"
+                dataKey="twoNumber"
+                stroke={INK}
+                strokeWidth={2}
+                strokeDasharray="7 5"
+                dot={false}
+                isAnimationActive={false}
+              />
+            )}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -190,9 +217,18 @@ export default function GlidePathChart({
             Optimized glide path
           </Text>
         </Group>
-        {showConstant && (
+        {showTwoNumber && (
           <Group gap={6} wrap="nowrap">
             <Box w={18} h={0} style={{ borderTop: `2px dashed ${INK}` }} aria-hidden />
+            <Text size="xs" c="dimmed">
+              Best two numbers: {result.twoNumber.workingPct}%, then{" "}
+              {result.twoNumber.retirementPct}%
+            </Text>
+          </Group>
+        )}
+        {showConstant && (
+          <Group gap={6} wrap="nowrap">
+            <Box w={18} h={0} style={{ borderTop: `2px dotted ${MUTED}` }} aria-hidden />
             <Text size="xs" c="dimmed">
               Best constant {result.flatEquityPct.toFixed(0)}% equity
             </Text>

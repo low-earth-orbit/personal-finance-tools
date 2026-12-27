@@ -80,9 +80,12 @@ export default function Methodology() {
               withdrawal. In the bad case, 1 simulation in 20 averages less income.
             </Text>
             <Text size="sm" c="dimmed">
-              The tool recommends the best single <Strong>constant</Strong> equity weight unless the
-              optimized path beats it by more than 1% of CE income or 1 point of shortfall. Smaller
-              gaps are close to the model’s noise, and one fixed mix is easier to hold.
+              The tool compares three allocations: the best single <Strong>constant</Strong> equity
+              weight; the best <Strong>two-number</Strong> allocation, one weight while working and
+              one in retirement; and the optimized <Strong>glide path</Strong>, which can change
+              every five years. It recommends the simplest one that no more detailed one beats by
+              more than 1% of CE income or 1 point of shortfall. Smaller gaps are close to the
+              model’s noise, and a simpler plan is easier to hold.
             </Text>
           </Stack>
 
@@ -91,9 +94,18 @@ export default function Methodology() {
               What the model finds
             </Title>
             <Point heading="The return model sets how much equity to hold in retirement.">
-              With simulated returns and a fixed 4% withdrawal, the default plan holds 100% equity
-              until 65, drops to about 45%, then climbs back over about 20 years. With historical
-              sequences, 100% equity throughout is about as good as the best path. Compare both.
+              With simulated returns and a fixed 4% withdrawal, the default plan’s glide path holds
+              100% equity until 65, drops to about 45%, then climbs back over about 20 years. With
+              historical sequences, 100% equity throughout is about as good as the best path.
+              Compare both.
+            </Point>
+            <Point heading="Two numbers get most of the gain in income.">
+              In the default plan, 100% equity while working and about 55% in retirement comes
+              within about 0.5% of the glide path’s CE income, 3% above the best constant weight.
+              About as many portfolios run out as with the constant weight, but later. The glide
+              path’s shortfall is about 0.9 points lower, near the tool’s limit, so another
+              simulation sample can favour either. The full path matters more if you save a lot or
+              have little guaranteed income.
             </Point>
             <Point heading="Memory moves the drop at retirement.">
               If every year were independent (both VR(10)s at 1), equity at 65 would be about 35%.

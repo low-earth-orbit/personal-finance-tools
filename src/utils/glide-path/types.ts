@@ -26,6 +26,26 @@ export interface ScheduleBlock {
 /** 'Rising' | 'Flat' | 'Falling' slope of a phase (or 'n/a' when too short). */
 export type SlopeDir = "Rising" | "Flat" | "Falling" | "n/a";
 
+/** The three allocations the tool compares, named by how many weights each one has. */
+export type AllocationKind = "constant" | "twoNumber" | "glide";
+
+/** Out-of-sample outcomes of one allocation; `GlidePathResult` describes each field. */
+export interface AllocationOutcomes {
+  ceIncome: number;
+  welfareCe: number | null;
+  medianBequest: number;
+  medianIncome: number;
+  badCaseIncome: number;
+  depletion: number;
+  medianRetirementBalance: number;
+}
+
+/** The best pair of equity weights (%): one for every working year, one for retirement. */
+export interface TwoNumberAllocation extends AllocationOutcomes {
+  workingPct: number;
+  retirementPct: number;
+}
+
 export interface GlidePathResult {
   /** Per-interval schedule of recommended equity weights. */
   schedule: ScheduleBlock[];
@@ -73,6 +93,8 @@ export interface GlidePathResult {
   medianRetirementBalance: number;
   /** Median balance at retirement for the best constant allocation. */
   flatMedianRetirementBalance: number;
+  /** One weight while working and one in retirement, with its own outcomes. */
+  twoNumber: TwoNumberAllocation;
   /** Echo of the resolved inputs / derived values used by the run. */
   params: ResolvedParams;
 }

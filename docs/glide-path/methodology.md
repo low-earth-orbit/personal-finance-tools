@@ -33,14 +33,14 @@ Default household: age 25 with nothing saved, $10k/yr contributions for 40 years
 
 1. **Before retirement, hold ~100% equity, in both models.** Withdrawals are a share of the balance, so a market fall while saving lowers income but cannot cause a shortfall. For the default household only a higher risk aversion (γ of 6 or more) lowers equity clearly before 65 (§2d); in the app's simulated model, strongly persistent stock returns do too (§2g). Saving much more ($50k a year), or retiring before guaranteed income starts (see [Applying this](#applying-this)), can bring it to about 75–80% in the last working years, mostly under iid.
 2. **In retirement, the return model decides.** Under iid, equity drops to 30–40% at 65 and climbs back to 95–100% over 20–25 years (§2b). Under forward-block it dips to about 80% for a few years, and a constant 100% for life does as well within 0.3% of certainty-equivalent (CE) income (§3a). The app's simulated default, with mild memory, drops to about 45% (§2g).
-3. **Under iid the drop at retirement is worth ~5% of CE income over the best constant weight; the shape after it is worth little.** A two-number plan, 100% equity until 65 and 40% after, gets about 90% of that gain. Within retirement alone, the glide beats the best constant weight by 0.6% (§2e).
+3. **Under iid the drop at retirement is worth ~5% of CE income over the best constant weight; the shape after it is worth little.** A two-number allocation, 100% equity until 65 and 40% after, gets about 90% of that gain; at the app's defaults, 100% and then 55% gets about 85% (§2h). Within retirement alone, the glide beats the best constant weight by 0.6% (§2e).
 4. **A higher withdrawal rate wants more equity, not less.** Under iid, equity at 65 is 20% for a 3% withdrawal, 30–35% for 4% and 60% for 5%, with shortfalls of 0.5%, 12% and 37% (§2f).
 5. **Accepting spending cuts replaces bonds.** Letting withdrawals fall 15% and rise 20% lifts equity at 65 to 60–70% and cuts shortfall from 12% to 4–5%. With wide limits, 100% equity is best throughout, in both models (§2f).
 6. **Forward-block prefers stocks because of long nominal bonds.** Their bad years came in long spells of inflation and war in which stocks also lost. In retirement at 4%, the best constant weight is 90% with historical bonds and 50% with the same bonds without their inflation losses (§4a).
 7. **A real bond earns a place in retirement.** At a 1.50% real return, 0.3pp below the nominal bond, it lowers the best constant retirement weight to about 60% and adds about 3% of CE at a 4% withdrawal, and 1.3–1.4% at 3% (§4c). Mixing real and nominal bonds limits the loss from guessing the regime wrong (§4d).
 8. **If you don't know which model is right, 60–70% equity in retirement is the safe middle.** It costs at most 1.6% of CE in any regime tested, against up to 5.5% for 100% and 4.2% for 40% (§3d).
 
-The app recommends what the selected model's simulation produces: the optimized glide, or the best constant weight unless the glide is clearly better (§1.5). Run iid and forward-block (`--compare-modes` in the CLI), or both settings of **Return model** under Simulation in the app: they agree on the saving years and disagree on retirement.
+The app compares three allocations from the selected model's simulation: the optimized glide, the best two-number allocation (one weight while working, one in retirement) and the best constant weight. It recommends the simplest one that no more detailed one clearly beats (§1.5). Run iid and forward-block (`--compare-modes` in the CLI), or both settings of **Return model** under Simulation in the app: they agree on the saving years and disagree on retirement.
 
 ---
 
@@ -79,6 +79,7 @@ The app recommends what the selected model's simulation produces: the optimized 
 | Term | Meaning here |
 | --- | --- |
 | **Glide path** | The equity weight as a function of age. A **constant** weight holds one mix for life; the **best constant weight** is the single mix with the highest CE. |
+| **Two-number allocation** | One equity weight for every working year and one for every retirement year (§2h). |
 | **Bond tent** | A glide path that lowers equity around retirement and raises it afterwards, to protect early-retirement years against sequence risk. |
 | **Withdrawal rate** | The first year's withdrawal as a share of the balance at retirement (4% by default). |
 | **Maximum cut / raise** | How far later withdrawals may fall below or rise above the first year's, in real dollars. 0% / 0% is constant real dollars (§1.2). |
@@ -192,23 +193,24 @@ Grids and step lengths differ between sections, so equity levels from §2b (10pp
 
 ### 1.5 Evaluation and the product recommendation
 
-Three independent sets of simulated paths keep the comparison honest: the glide is fitted on an **optimization sample**, the best constant weight is picked on a **selection sample**, and both are scored on an **evaluation sample**. Every CE and shortfall figure in this note is out of sample in this sense.
+Three independent sets of simulated paths keep the comparison honest: the glide is fitted on an **optimization sample**, the best constant weight and, in the app, the best two-number allocation are picked on a **selection sample**, and all are scored on an **evaluation sample**. Every CE and shortfall figure in this note is out of sample in this sense.
 
-**Simplicity rule (web app).** The app recommends the constant weight unless the glide beats it by more than 1% on CE income or by more than 1 point on shortfall (`SIMPLICITY_*` in [`recommendation.ts`](../../src/utils/glide-path/recommendation.ts)). With a bequest weight (direct engine calls only; the app fixes θ = 0), the gate still compares spending CE, not welfare CE, which swings widely on tiny differences when a plan is well funded.
+**Simplicity rule (web app).** From simplest to most detailed, the app has the constant weight, the two-number allocation and the glide. It recommends the simplest one that no more detailed one beats by more than 1% on CE income or by more than 1 point on shortfall (`SIMPLICITY_*` in [`recommendation.ts`](../../src/utils/glide-path/recommendation.ts)). With a bequest weight (direct engine calls only; the app fixes θ = 0), the gate still compares spending CE, not welfare CE, which swings widely on tiny differences when a plan is well funded.
 
-The 1% gate was checked on 96 plans: iid (both VR(10)s at 1) and forward-block; withdrawal rates of 3%, 3.5%, 4% and 5%; limits 0/0, 15/20 and 90/200; γ 3 and 6; guaranteed income $20k and $40k; two seeds each. In all of them guaranteed income starts at retirement.
+The 1% gate was checked on 96 plans: iid (both VR(10)s at 1) and forward-block; withdrawal rates of 3%, 3.5%, 4% and 5%; limits 0/0, 15/20 and 90/200; γ 3 and 6; guaranteed income $20k and $40k; two seeds each. In all of them guaranteed income starts at retirement. The figures below compare the glide with the constant weight; the last bullet adds the two-number allocation.
 
-- **Historical sequences:** the glide's edge was at most 0.5%, so the constant weight was recommended every time.
-- **iid, fixed withdrawals:** the edge was 0.3–5.2% (median 1.5%), so the glide usually wins. With 15/20 limits the median edge was 0.2% (at most 3.9%), and with 90/200 at most 0.1%.
-- **Noise:** changing the seed moved a plan's CE by up to 1.2%, but the glide's edge by at most 0.42 points, because both allocations share the same paths. 2 of the 96 picks changed with the seed.
-- **Simulated defaults (VR(10) 0.9 / 1.5):** the same 48 plans gave an edge of 0.2–4.1% with fixed withdrawals (median 0.9%), up to 3.1% with 15/20 limits (median 0.0%) and none with 90/200. The glide is still recommended in 23 of the 32 fixed-withdrawal runs, often on shortfall. Seeds moved the edge by up to 0.6 points and changed 1 of the 48 picks.
+- **Historical sequences:** the glide's edge was at most 0.5%, so the constant weight is recommended every time.
+- **iid, fixed withdrawals:** the edge was 0.3–5.2% (median 1.5%), so the glide usually beats the constant. With 15/20 limits the median edge was 0.2% (at most 3.9%), and with 90/200 at most 0.1%.
+- **Noise:** changing the seed moved a plan's CE by up to 1.2%, but the glide's edge by at most 0.42 points, because both allocations share the same paths. 2 of the 96 results changed with the seed.
+- **Simulated defaults (VR(10) 0.9 / 1.5):** the same 48 plans gave an edge of 0.2–4.1% with fixed withdrawals (median 0.9%), up to 3.1% with 15/20 limits (median 0.0%) and none with 90/200. The glide clearly beats the constant in 23 of the 32 fixed-withdrawal runs, often on shortfall. Seeds moved the edge by up to 0.6 points and changed 1 of the 48 results.
 - **Long bridges are an exception.** A few paths that run out before guaranteed income starts then carry much of the score, so the glide can win under historical sequences too, with more noise. Saving $50k a year, retiring at 55 and receiving $40k from 70, its edge was 1.6–3.3% across four seeds.
+- **Two numbers replace most glides.** Where the glide clearly beats the constant, the two-number allocation usually comes close enough to be recommended instead: in 31 of 33 runs at the simulated defaults and 38 of 42 under iid. The share depends on the draw: over six seeds it was 88 of 99 and 118 of 127. The glide led it by at most 1.1% of CE, so a glide that is still picked usually wins on shortfall. These counts include 5% withdrawals, where shortfall is above 15% and the app states no preference. With three allocations to choose from, seeds changed 3 of 48 picks at the simulated defaults and 6 of 96 in the iid and forward-block grid.
 
-The Python CLI has no simplicity rule; it flags the constant weight when its CE beats the glide's by more than 5%. Both always report the raw optimized glide.
+The Python CLI has no simplicity rule or two-number allocation; it flags the constant weight when its CE beats the glide's by more than 5%. Both always report the raw optimized glide.
 
 **Ties.** Weights that score exactly or almost exactly the same go to the middle of the tied range, for the optimizer's starting weight and for the best constant weight; a first-wins rule would report 0% equity, a corner the objective did not choose.
 
-**What the app reports.** For each allocation: CE income, median and bad-case income, shortfall, the median money left at the end, and the median balance at retirement with the first-year withdrawal it pays. When the optimized glide is a single weight (common with wide spending limits or high withdrawal rates) it is the constant allocation, and the app shows it once. When the preferred allocation has a shortfall of 15% or more, the app states no preference and shows both side by side. When CE income is far below the median, a note says what pulls it down: paths that run out (common with large portfolios), or the years before guaranteed income starts. A "Test another simulation sample" button reruns the same plan on fresh paths to show how much of the result is Monte Carlo noise.
+**What the app reports.** For each allocation: CE income, median and bad-case income, shortfall, the median money left at the end, and the median balance at retirement with the first-year withdrawal it pays. When two or all three of the searches end on the same schedule (common with wide spending limits or high withdrawal rates), the app shows it once, under its simplest name. When the preferred allocation has a shortfall of 15% or more, the app states no preference and shows them all. When CE income is far below the median, a note says what pulls it down: paths that run out (common with large portfolios), or the years before guaranteed income starts. A "Test another simulation sample" button reruns the same plan on fresh paths to show how much of the result is Monte Carlo noise.
 
 ### 1.6 Scope limits
 
@@ -394,6 +396,30 @@ The app's simulated model for the default household (5-year steps, 20,000 optimi
 - **Stock mean reversion raises income as well as equity.** While saving, it narrows the range of balances at retirement, which raises CE. In retirement, it makes early losses easier to recover from, which lowers shortfall and raises CE further. Persistent stock returns do the opposite.
 - **History's ratios alone do not reproduce forward-block.** They close 60–70% of the gap to it in equity at 65 and in the glide's edge. The rest is likely what a normal AR(1) leaves out: bad years that stocks and bonds share, and extreme years (§3b). Memory longer than an AR(1)'s may also play a part; this note does not test it.
 - **The other levers work as in §2d and §2f.** At the app's defaults, equity at 65 is 35–40% for a 3% withdrawal and 65–70% for 5%, with shortfalls of 0.7% and 35%; 15/20 limits lift it to 70–75% and cut shortfall to 4.3%. Before retirement, γ of 6 or more lowers equity for the default household (90% in the last five working years at 6, 75% at 8), and so do strongly persistent stocks (80% at a stock VR(10) of 2).
+
+### 2h. The two-number allocation
+
+One equity weight for every working year and one for every retirement year, from the app's engine (5-year steps for the glide, 20,000 optimization paths, average of three seeds; the simulated defaults unless the row says otherwise). `Two numbers` are the weights before and after retirement.
+
+| Plan | Two numbers | CE over best constant | Glide's CE over two numbers | Shortfall: glide / two / constant |
+| --- | --- | --- | --- | --- |
+| **App default** | 100 / 55–60 | +2.8% | +0.5% | 11.5% / 12.1% / 12.1% |
+| Both VR(10)s at 1 (iid) | 100 / 40–45 | +4.7% | +0.4% | 12.2% / 13.0% / 12.9% |
+| 3% withdrawal | 100 / 35–45 | +0.7% | +0.0% | 0.7% / 0.8% / 2.3% |
+| 5% withdrawal | 100 / 85 | +0.5% | +0.6% | 34.9% / 34.6% / 32.6% |
+| 15/20 limits | 100 / 80 | +0.5% | +0.2% | 4.3% / 4.5% / 5.6% |
+| 90/200 limits | 100 / 100 | $0 | $0 | 0.0% / 0.0% / 0.0% |
+| γ = 8 | 95–100 / 55 | +0.5% | +1.0% | 11.6% / 12.3% / 11.9% |
+| $10k guaranteed income | 100 / 55 | +4.1% | +1.2% | 11.5% / 12.3% / 11.4% |
+| $40k guaranteed income | 100 / 55–60 | +1.0% | +0.2% | 11.5% / 12.1% / 12.1% |
+| Saving $50k a year | 100 / 55 | +1.2% | +2.3% | 11.5% / 12.3% / 11.9% |
+| forward-block | 100 / 90 | +0.1% | +0.1% | 10.7% / 11.1% / 10.8% |
+
+- **At the defaults, two weights get most of the glide's CE gain** (85%), but none of its lower shortfall. About as many portfolios run out as with 100% stocks, only later: the ones that do miss 4.3 years of withdrawals on average, against 5.9. With γ = 8, a 5% withdrawal, $50k a year saved or historical sequences, two weights get less than half of the CE gain.
+- **What the glide adds is mostly the climb.** Holding more stocks later in retirement leaves fewer portfolios running out. Scored on fixed paths over 12 seeds, against 100% to 65 and 55% after, the climb alone adds 0.4% of CE and cuts shortfall by 1.1 points. Starting at 45% instead of 55% for the first five years adds 0.1% of CE and raises shortfall by 0.2 points. Together they add 0.5% and cut shortfall by about 0.9 points (0.6 in the table's three seeds).
+- **At the defaults the pick is close.** With the app's 5,000 optimization paths, the glide's shortfall lead was 0.2–1.5 points over five seeds, on either side of the 1-point limit, so two numbers were recommended for three seeds and the glide for two.
+- **The glide earns its detail when withdrawals are large next to guaranteed income,** as in the $50k-a-year and $10k-guaranteed rows. Running out then means a bigger fall in income, so the glide's lower shortfall is worth more. With $50k a year saved it also lowers equity to about 90% in the last working years, but that adds almost nothing (0.01% of CE).
+- **How the pair is found.** The search starts at the best constant weight and improves one weight at a time on the selection sample. In 31 test plans, including leverage, historical sequences and late guaranteed income, it found the same pair as trying every combination.
 
 ---
 
@@ -739,7 +765,8 @@ Where each result comes from (`research_history` sections are passed as `--secti
 | §2a–§2e | `research` |
 | §2d (γ sweep), §2f | `research_history` `gamma`, `withdrawal`. Figures at γ = 5–7 come from the app's engine with both VR(10)s at 1, over four seeds |
 | §2e, retirement-weight table | `evaluate_path` on 100% to 65, then each weight; average of three seeds |
-| §2g | The app's engine (`recommendGlidePath`), 20,000 paths, seeds 0–2 |
+| §1.5, 1% gate | The app's engine (`recommendGlidePath`) at its default 5,000 paths; seeds 0–1, and 0–5 where six seeds are quoted |
+| §2g, §2h | The app's engine, 20,000 paths, seeds 0–2. In §2h, the close pick uses 5,000 paths and seeds 0–4; the fixed paths and missed years use the engine's 8,000 scoring paths and seeds 0–11 |
 | §3a | `recommend_glide_path(..., interval=1, return_mode="forward-block", n_paths=15_000)` |
 | §3b | `matrix`, `blocks`, `channels` |
 | §3c | `vr` (variance ratios, nulls and timing), `regret` (best constant per cut), `era-seq` (block vs iid draws) |

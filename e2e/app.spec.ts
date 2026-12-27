@@ -143,6 +143,10 @@ test("lifecycle allocation generates a recommendation under both return models",
   await expect(page.getByText(/preferred allocation/i)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("img", { name: /equity weight by age/i })).toBeVisible();
   await expect(page.getByText(/VR\(10\) of 0\.9 for stocks and 1\.5 for bonds/)).toBeVisible();
+  // The defaults recommend two numbers, with the other two allocations as alternatives.
+  await expect(page.getByRole("heading", { name: "100% equity until 65, then 55%" })).toBeVisible();
+  await expect(page.getByText("Alternative — Optimized glide path")).toBeVisible();
+  await expect(page.getByText("Alternative — Constant 100% equity")).toBeVisible();
 
   // Switching the return model marks the result stale until it is generated again. The VR inputs
   // belong to the simulated model.
