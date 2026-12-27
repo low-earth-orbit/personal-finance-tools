@@ -19,20 +19,26 @@ describe("swr Result", () => {
     expect(within(rows[5]).getAllByRole("cell")).toHaveLength(11);
   });
 
-  it("marks the highest rate in each horizon column", () => {
-    const { container } = renderWithMantine(<Result input={input} result={result} />);
-    // One highlighted cell per horizon column (ties aside).
-    expect(container.querySelectorAll("td[data-best]").length).toBeGreaterThanOrEqual(11);
-    const bestRows = result.horizons.map((_, h) => {
-      const column = result.rates.map((row) => row[h]);
-      return column.indexOf(Math.max(...column));
-    });
-    const rows = screen.getAllByRole("row").slice(1);
-    bestRows.forEach((rowIndex, h) => {
-      expect(rows[rowIndex].querySelectorAll("td:not([role=rowheader])")[h]).toHaveAttribute(
-        "data-best",
-      );
-    });
+  it("shades every rate within the model error of the highest in its column", () => {
+    const allocations = result.allocations.slice(0, 5);
+    const column = [0.0373, 0.0388, 0.0391, 0.0366, 0.0364];
+    const rates = column.map((rate) => result.horizons.map(() => rate));
+    renderWithMantine(<Result input={input} result={{ ...result, allocations, rates }} />);
+    // Shown as 3.7, 3.9, 3.9, 3.7 and 3.6: cells that show the same rate are shaded alike.
+    const shaded = screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.querySelectorAll("td[data-near-highest]").length);
+    expect(shaded).toEqual([11, 11, 11, 11, 0]);
+  });
+
+  it("points to Lifecycle Allocation for choosing a mix", () => {
+    renderWithMantine(<Result input={input} result={result} />);
+    expect(screen.getByText("Don't choose your mix from this table")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Lifecycle Allocation" })).toHaveAttribute(
+      "href",
+      "/glide-path",
+    );
   });
 
   it("shows the loader while the first result is pending", () => {

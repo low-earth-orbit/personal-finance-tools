@@ -24,13 +24,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The highest rate in a horizon column. */
-.best {
-  color: var(--pf-accent);
-  font-weight: 700;
+/* Rates close to the highest in their column. A neutral shade: this is not a recommendation. */
+.cell[data-near-highest] {
+  background: var(--pf-hairline);
 }
 
 .legend {
-  color: var(--pf-accent);
-  font-weight: 700;
+  padding: 1px 6px;
+  background: var(--pf-hairline);
+  color: var(--pf-ink);
 }
