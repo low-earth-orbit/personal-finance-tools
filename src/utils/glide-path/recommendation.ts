@@ -10,12 +10,13 @@ import type { GlidePathInput, GlidePathResult } from "./types";
 // objective that picks both allocations, but the gate compares spending CE only: welfare CE
 // inverts u near the CRRA bound for well-funded plans, where tiny utility gaps (and Monte Carlo
 // noise) become large CE gaps.
-// Calibration (methodology §1.5, 2026-12): a 96-plan grid (both return modes; withdrawal 3%, 3.5%,
-// 4%, 5%; limits 0/0, -15/+20, -90/+200; γ 3/6; guaranteed income $20k/$40k; two seeds each).
-// With historical sequences the glide's edge was at most 0.5%, so the constant always wins; under
-// independent years with fixed withdrawals the edge was 0.3-5.2% (median 1.5%). CE moved by up to 1.2% between
-// seeds, the edge by up to 0.25 points, and 2 of the 96 picks changed with the seed. The simulated
-// defaults (VR(10) 0.9 / 1.5) behave the same: edge 0.2-4.0% (median 0.9%), 2 of 48 picks changed.
+// Calibration (methodology §1.5, 2026-12): a 96-plan grid (independent years and historical
+// sequences; withdrawal 3%, 3.5%, 4%, 5%; limits 0/0, -15/+20, -90/+200; γ 3/6; guaranteed income
+// $20k/$40k; two seeds each). With historical sequences the glide's edge was at most 0.5%, so the
+// constant always wins; under independent years with fixed withdrawals the edge was 0.3-5.2%
+// (median 1.5%). CE moved by up to 1.2% between seeds, the edge by up to 0.32 points, and 2 of the
+// 96 picks changed with the seed. The simulated defaults (VR(10) 0.9 / 1.5) behave much the same:
+// edge 0.2-4.0% (median 0.9%), the glide picked in 24 of 32 fixed-withdrawal runs.
 export const SIMPLICITY_CE_THRESHOLD = 0.01;
 export const SIMPLICITY_SHORTFALL_THRESHOLD = 0.01;
 /** Shortfall at or above this is flagged, and no allocation is shown as preferred. */

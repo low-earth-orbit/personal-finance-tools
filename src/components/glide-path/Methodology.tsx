@@ -65,7 +65,7 @@ export default function Methodology() {
               inflation), and results are in today’s dollars. By default they are simulated, as in
               the Safe Withdrawal Rates tool: the variance ratio over 10 years,{" "}
               <Strong>VR(10)</Strong>, sets their memory. At 1 each year is independent; below 1 bad
-              decades tend to be followed by recovery; above 1 they tend to continue. Historical
+              years tend to be partly made up later; above 1 they tend to come in runs. Historical
               sequences instead replays runs of real years from 16 countries, 1871–2020, rescaled to
               the same assumptions.
             </Text>
@@ -103,10 +103,10 @@ export default function Methodology() {
             </Point>
             <Point heading="Before retirement, equity stays high.">
               A market fall while you are saving lowers your balance and your withdrawal together,
-              so it cannot cause a shortfall. In the default plan only a higher risk aversion lowers
-              equity before 65: to about 90% in the last working years at a γ of 6, and 75% at 8.
-              Saving much more, or retiring before your guaranteed income starts, can bring it to
-              about 90%.
+              so it cannot cause a shortfall. In the default plan it takes a higher risk aversion,
+              or stocks whose losses persist, to lower equity clearly before 65: to about 90% in the
+              last working years at a γ of 6, 75% at 8, and 80% at a stock VR(10) of 2. Saving much
+              more, or retiring before your guaranteed income starts, can bring it to about 90%.
             </Point>
             <Point heading="About 100% equity in retirement is a scenario, not the default.">
               It leans on pre-1990 history, markets that survived, and long nominal bonds as the

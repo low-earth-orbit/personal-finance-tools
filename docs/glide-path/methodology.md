@@ -9,7 +9,7 @@ It assumes you know personal-finance basics (asset allocation, safe withdrawal r
 - **iid**: each year's return is an independent draw from forward-looking assumptions;
 - **forward-block**: the same forward-looking averages, but with the year-to-year patterns of real historical sequences (the app's "Historical sequences" toggle).
 
-The app's default, **simulated**, starts from the iid assumptions and adds a user-set memory from year to year, the 10-year variance ratios VR(10). At the default ratios (0.9 for stocks, 1.5 for bonds) the equity it recommends in retirement falls between the two, closer to iid (§2g). Setting both ratios to 1 gives iid, so the iid results in this note can be reproduced in the app.
+The app's default, **simulated**, starts from the iid assumptions and adds a user-set memory from year to year, the 10-year variance ratios VR(10). At the default ratios (0.9 for stocks, 1.5 for bonds) the equity it recommends in retirement falls between the two, closer to iid (§2g). Setting both ratios to 1 gives iid, so the app can also run that model. Its fixed 5-year steps can differ from the 1-year tables here by a grid step or two.
 
 ## Contents
 
@@ -31,7 +31,7 @@ The app's default, **simulated**, starts from the iid assumptions and adds a use
 
 Default household: age 25 with nothing saved, $10k/yr contributions for 40 years, retirement at 65 for 30 years, withdrawing **4% of the balance at retirement** and the same real amount every year after, $20k a year of guaranteed income (CPP/OAS/DB), risk aversion γ = 4 and time preference β = 0.98. The median balance at retirement is about $1.04M.
 
-1. **Before retirement, hold ~100% equity, in both models.** Withdrawals are a share of the balance, so a market fall while saving lowers income but cannot cause a shortfall. For the default household only a higher risk aversion (γ of 6 or more) lowers equity clearly before 65 (§2d). Saving much more ($50k a year), or retiring before guaranteed income starts (see [Applying this](#applying-this)), can bring it to about 75–80% in the last working years, mostly under iid.
+1. **Before retirement, hold ~100% equity, in both models.** Withdrawals are a share of the balance, so a market fall while saving lowers income but cannot cause a shortfall. For the default household only a higher risk aversion (γ of 6 or more) lowers equity clearly before 65 (§2d); in the app's simulated model, strongly persistent stock returns do too (§2g). Saving much more ($50k a year), or retiring before guaranteed income starts (see [Applying this](#applying-this)), can bring it to about 75–80% in the last working years, mostly under iid.
 2. **In retirement, the return model decides.** Under iid, equity drops to 30–40% at 65 and climbs back to 95–100% over 20–25 years (§2b). Under forward-block it dips to about 80% for a few years, and a constant 100% for life does as well within 0.3% of certainty-equivalent (CE) income (§3a). The app's simulated default, with mild memory, drops to about 45% (§2g).
 3. **Under iid the drop at retirement is worth ~5% of CE income over the best constant weight; the shape after it is worth little.** A two-number plan, 100% equity until 65 and 40% after, gets about 90% of that gain. Within retirement alone, the glide beats the best constant weight by 0.6% (§2e).
 4. **A higher withdrawal rate wants more equity, not less.** Under iid, equity at 65 is 20% for a 3% withdrawal, 30–35% for 4% and 60% for 5%, with shortfalls of 0.5%, 12% and 37% (§2f).
@@ -196,12 +196,12 @@ Three independent sets of simulated paths keep the comparison honest: the glide 
 
 **Simplicity rule (web app).** The app recommends the constant weight unless the glide beats it by more than 1% on CE income or by more than 1 point on shortfall (`SIMPLICITY_*` in [`recommendation.ts`](../../src/utils/glide-path/recommendation.ts)). With a bequest weight (direct engine calls only; the app fixes θ = 0), the gate still compares spending CE, not welfare CE, which swings widely on tiny differences when a plan is well funded.
 
-The 1% gate was checked on 96 plans: both return modes; withdrawal rates of 3%, 3.5%, 4% and 5%; limits 0/0, 15/20 and 90/200; γ 3 and 6; guaranteed income $20k and $40k; two seeds each. In all of them guaranteed income starts at retirement.
+The 1% gate was checked on 96 plans: iid (both VR(10)s at 1) and forward-block; withdrawal rates of 3%, 3.5%, 4% and 5%; limits 0/0, 15/20 and 90/200; γ 3 and 6; guaranteed income $20k and $40k; two seeds each. In all of them guaranteed income starts at retirement.
 
 - **Historical sequences:** the glide's edge was at most 0.5%, so the constant weight was recommended every time.
-- **iid, fixed withdrawals:** the edge was 0.3–5.2% (median 1.5%), so the glide usually wins. With 15/20 limits the median edge was 0.2% (at most 3.7%), and with 90/200 at most 0.1%.
-- **Noise:** changing the seed moved a plan's CE by up to 1.2%, but the glide's edge by at most 0.25 points, because both allocations share the same paths. 2 of the 96 picks changed with the seed.
-- **Simulated defaults (VR(10) 0.9 / 1.5):** the same 48 plans gave an edge of 0.2–4.0% with fixed withdrawals (median 0.9%), up to 3.0% with 15/20 limits (median 0.1%) and none with 90/200. 2 of the 48 picks changed with the seed.
+- **iid, fixed withdrawals:** the edge was 0.3–5.2% (median 1.5%), so the glide usually wins. With 15/20 limits the median edge was 0.2% (at most 3.8%), and with 90/200 at most 0.2%.
+- **Noise:** changing the seed moved a plan's CE by up to 1.2%, but the glide's edge by at most 0.32 points, because both allocations share the same paths. 2 of the 96 picks changed with the seed.
+- **Simulated defaults (VR(10) 0.9 / 1.5):** the same 48 plans gave an edge of 0.2–4.0% with fixed withdrawals (median 0.9%), up to 3.0% with 15/20 limits (median 0.1%) and none with 90/200. The glide is still recommended in 24 of the 32 fixed-withdrawal runs, often on shortfall. 2 of the 48 picks changed with the seed.
 - **Long bridges are an exception.** A few paths that run out before guaranteed income starts then carry much of the score, so the glide can win under historical sequences too, with more noise. Saving $50k a year, retiring at 55 and receiving $40k from 70, its edge was 1.6–3.3% across four seeds.
 
 The Python CLI has no simplicity rule; it flags the constant weight when its CE beats the glide's by more than 5%. Both always report the raw optimized glide.
@@ -390,10 +390,10 @@ The app's simulated model for the default household (5-year steps, 20,000 optimi
 | 1.3 / 1.5 | 35/45/55/70/85/95 | 80–85% | $49,763 | +$2,305 (4.9%) | 15.7% |
 | forward-block, for comparison | 75/90/100/100/100/100 | 100% | $51,159 | +$109 (0.2%) | 10.7% |
 
-- **Bond persistence shrinks the drop at 65.** It makes long bond losses likelier, so bonds protect a retiree less. It costs only about 1% of CE, because the saving years hold no bonds.
-- **Stock mean reversion raises income as well as equity.** It narrows the range of balances at retirement, so CE rises and shortfall falls. Persistent stock returns do the opposite.
-- **History's ratios alone do not reproduce forward-block.** They close about two-thirds of the gap to it in equity at 65 and in the glide's edge. The rest is likely what a normal AR(1) leaves out: bad years that stocks and bonds share, extreme years, and memory beyond one year (§3b).
-- **The other levers work as in §2d and §2f.** At the app's defaults, equity at 65 is 35% for a 3% withdrawal and 70% for 5%, with shortfalls of 0.8% and 35%; 15/20 limits lift it to 70% and cut shortfall to 4.3%. Before retirement only γ of 6 or more lowers equity for the default household (90% in the last five working years at 6, 75% at 8).
+- **Bond persistence shrinks the drop at 65.** It makes long bond losses likelier, so bonds protect a retiree less. It costs only about 1% of CE: the persistence is mild, and the path holds more stocks in response.
+- **Stock mean reversion raises income as well as equity.** While saving, it narrows the range of balances at retirement, which raises CE. In retirement, it makes early losses easier to recover from, which lowers shortfall and raises CE further. Persistent stock returns do the opposite.
+- **History's ratios alone do not reproduce forward-block.** They close about two-thirds of the gap to it in equity at 65 and in the glide's edge. The rest is likely what a normal AR(1) leaves out: bad years that stocks and bonds share, and extreme years (§3b). Memory longer than an AR(1)'s may also play a part; this note does not test it.
+- **The other levers work as in §2d and §2f.** At the app's defaults, equity at 65 is 35% for a 3% withdrawal and 70% for 5%, with shortfalls of 0.8% and 35%; 15/20 limits lift it to 70% and cut shortfall to 4.3%. Before retirement, γ of 6 or more lowers equity for the default household (90% in the last five working years at 6, 75% at 8), and so do strongly persistent stocks (80% at a stock VR(10) of 2).
 
 ---
 
@@ -469,7 +469,7 @@ iid-mc gives 40% ($55.4k). Sequencing raises the weight on either dataset, so po
 
 | Cell | Returns drawn | Timing (worst together) | Stock/bond corr. | Bond VR(10y) | Equity VR(10y) | Extreme years | Best constant, 4% | Best constant, 3% |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| a | The app's engine (iid-mc): each mix's return drawn fresh every year from the curve's return and volatility for that mix | normal (≈21%) | 0.30 | 1 | 1 | no | 40% | 30% |
+| a | Python's `iid-mc` engine: each mix's return drawn fresh every year from the curve's return and volatility for that mix | normal (≈21%) | 0.30 | 1 | 1 | no | 40% | 30% |
 | b1 | A pool of 2,212 normal years (history's count), stock and bond drawn separately at the curve's correlation, then drawn one at a time like c | normal (25%) | 0.30 | 1 | 1 | no | 45% | 25% |
 | b2 | As b1, at history's correlation | normal (24%) | 0.29 | 1 | 1 | no | 45% | 25% |
 | c | History's years drawn one at a time at random, stock and bond from the same year | **history's (37%)** | 0.29 | 1 | 1 | **yes** | 50% | 40% |
@@ -479,7 +479,7 @@ iid-mc gives 40% ($55.4k). Sequencing raises the weight on either dataset, so po
 | e | Bonds in historical blocks, stock years shuffled | none (~10%) | ≈0 | **2.66** | 1 | yes | 65% | 65% |
 | f | Full forward-block: both assets in the same historical blocks | **history's (37%)** | 0.29 | **2.66** | **0.91** | yes | **90%** | **75%** |
 
-- **a → b1: engine check.** b1 puts normal returns through the same machinery as cells c–f: two separate assets, a fixed pool of years drawn at random. It gives 45% against the app engine's 40%, one grid step apart (CE within 0.3%), so the machinery barely matters and later cells can be compared with b1.
+- **a → b1: engine check.** b1 puts normal returns through the same machinery as cells c–f: two separate assets, a fixed pool of years drawn at random. It gives 45% against `iid-mc`'s 40%, one grid step apart (CE within 0.3%), so the machinery barely matters and later cells can be compared with b1.
 - **b1 → b2: correlation.** The curve's correlation (0.30) is almost history's (0.29), so this step changes nothing.
 - **c, c1, c2: one bad year at a time, history is little worse than iid.** With years drawn independently, history's timing alone (c2) changes nothing, and its extreme years (c1, c) add 5pp at 4% and 15pp at 3%. A single year in which both assets crash is survivable when the next year is a fresh draw.
 - **d: equity persistence does not matter** (45%).
@@ -687,7 +687,7 @@ Where inflation mattered, US-linked bonds hedged about 90% of Canadian 10-year i
 | --- | --- |
 | ACO: ~100% equity, flat | **Reproduced** under forward-block: a constant 100% is within 0.3% of the best path with any spending rule. Under iid it is reproduced for the saving years, and for retirement only when spending may be cut widely or the withdrawal rate is very high (6%). With a fixed 4% withdrawal, iid prefers 30–40% equity at 65, worth ~5% of CE. |
 | ERN / Kitces–Pfau: rising retirement glide | The drop-then-rise shape appears under iid with fixed withdrawals, and is worth almost nothing under forward-block. ERN's SWR boost does **not** reproduce under iid (§2a): the rising glide only ties the best constant weight. |
-| ACO: target-date funds sell stocks too early | Agreed for the default household at γ ≤ 4: neither iid nor forward-block lowers equity before retirement, and nor does the app's simulated default (§2g). At γ = 8 all three do (§2d, §2g). |
+| ACO: target-date funds sell stocks too early | Agreed for the default household at γ ≤ 4: neither iid nor forward-block lowers equity before retirement, and nor does the app's simulated default (§2g). At γ = 8 all three do: iid (§2d), the app's default (§2g), and forward-block, to 85–90% in the last five working years. |
 
 **Why our iid path differs from ACO's.** Three differences pull iid with fixed withdrawals away from 100% in retirement:
 
@@ -737,7 +737,7 @@ Where each result comes from (`research_history` sections are passed as `--secti
 | Note section | Source |
 | --- | --- |
 | §2a–§2e | `research` |
-| §2d (γ sweep), §2f | `research_history` `gamma`, `withdrawal`. Figures at γ = 5–7 come from the app's engine, over four seeds |
+| §2d (γ sweep), §2f | `research_history` `gamma`, `withdrawal`. Figures at γ = 5–7 come from the app's engine with both VR(10)s at 1, over four seeds |
 | §2e, retirement-weight table | `evaluate_path` on 100% to 65, then each weight; average of three seeds |
 | §2g | The app's engine (`recommendGlidePath`), 20,000 paths, seeds 0–2 |
 | §3a | `recommend_glide_path(..., interval=1, return_mode="forward-block", n_paths=15_000)` |
