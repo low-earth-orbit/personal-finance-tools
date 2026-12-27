@@ -9,7 +9,7 @@ import {
   swrFromPaths,
   vrFromPhi,
 } from "./engine";
-import { DEFAULTS, HISTORY_DYNAMICS, SWR_HORIZONS } from "./presets";
+import { DEFAULTS, HISTORY_DYNAMICS, SWR_HORIZONS, SWR_MODEL_ERROR } from "./presets";
 import type { SwrInput } from "./types";
 import { JST_BOND, JST_EQUITY, JST_SEG_LEN } from "@/utils/jst/jstData";
 import { realArithmeticFromNominalGeometric } from "@/utils/returns";
@@ -255,6 +255,17 @@ describe("historical sequences", () => {
     expect(historical.returnModel).toBe("historical");
     expect(historical.phiStock).toBeNull();
     expect(historical.correlationClamped).toBe(false);
+  });
+
+  it("differs from the simulated model by up to the stated model error at every horizon", () => {
+    const simulated = computeSwrTable(input);
+    SWR_HORIZONS.forEach((_, h) => {
+      const gaps = SWR_ALLOCATIONS.map((_, a) =>
+        Math.abs(historical.rates[a][h] - simulated.rates[a][h]),
+      );
+      // Equal at the table's precision of 0.1 point.
+      expect((Math.max(...gaps) * 100).toFixed(1)).toBe((SWR_MODEL_ERROR * 100).toFixed(1));
+    });
   });
 
   it("ignores the correlation and VR inputs", () => {

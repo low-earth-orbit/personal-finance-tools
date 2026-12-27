@@ -63,3 +63,17 @@ The second return model replaces the AR(1) paths with the block bootstrap of §5
   - 150 years hold few independent 60-year runs. A path is about six blocks drawn from the same 2,212 country-years, so cells at long horizons and high success rates rest on fewer distinct episodes than 10,000 paths suggest.
   - The 16 countries are developed markets with long records; markets that closed, such as Russia in 1917, are not in the data.
   - The pooled sample is the only era offered. The equal-weight world series is harsher (§5), and the Python research scripts keep the options for other datasets and for excluding countries or years.
+
+## 7. Model error and the shaded cells
+
+The table shades every rate within **0.2 points** of the highest in its column (`SWR_MODEL_ERROR` in `presets.ts`), because the model can't tell those mixes apart. Differences are taken between the rates as displayed, to 0.1 point.
+
+The size comes from comparing the page's two return models at the default inputs. The figure is the largest change across the eleven mixes, in points:
+
+| Horizon (years) | 10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 55 | 60 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Simulated vs. historical | 0.21 | 0.16 | 0.17 | 0.20 | 0.22 | 0.22 | 0.23 | 0.23 | 0.22 | 0.22 | 0.22 |
+
+- **Random sampling is a much smaller error.** Over 20 seeds of 10,000 paths, the standard deviation of a 60/40 rate, or of its gap to another mix, is at most about 0.02 points.
+- **0.2 is a low estimate.** It covers only the choice of return model, not errors in the return assumptions. It is also measured at 90% success: at 95% the two models differ by 0.35–0.48 points, and at 80% by 0.12–0.28. The threshold stays fixed at 0.2 for all inputs.
+- **The highest rate is not a recommended mix.** At 90% success over 30 years it is 70/30 in the simulated model and 100/0 in the historical one. The table counts only whether the money lasts, with one fixed mix. [Lifecycle Allocation](../glide-path/methodology.md) is the tool for choosing one.

@@ -1,4 +1,7 @@
+"use client";
+
 import { Anchor, Text } from "@mantine/core";
+import Link from "next/link";
 import ToolNotes from "@/components/shared/ToolNotes";
 
 const METHODOLOGY_URL =
@@ -18,6 +21,18 @@ const Notes = () => {
         drawn separately from the nominal compound returns, volatilities, correlation and inflation
         you set. The portfolio is rebalanced every year. The same simulated markets feed every row,
         so rows change smoothly.
+      </Text>
+      <Text size="sm" pb="xs" c="dimmed">
+        The rates are a reference for your first-year withdrawal, not a way to choose a stock/bond
+        mix. They only count whether the money lasts, not how early it runs out, what is left over,
+        or income from CPP, OAS and pensions. Each row also keeps one mix for the whole horizon. The
+        mix with the highest rate changes with the success rate and return model you pick, often on
+        differences smaller than the model&apos;s own error. That error is about 0.2 points: how far
+        a rate can move between the two return models at the default inputs.{" "}
+        <Anchor component={Link} href="/glide-path">
+          Lifecycle Allocation
+        </Anchor>{" "}
+        compares mixes on retirement income and lets the mix change with age.
       </Text>
       <Text size="sm" pb="xs" c="dimmed">
         The variance ratio over 10 years, VR(10), measures memory: 1 means each year is drawn
