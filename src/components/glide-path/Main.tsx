@@ -40,7 +40,7 @@ export default function Main() {
   const [rerolling, setRerolling] = useState(false);
   const [error, setError] = useState(false);
 
-  const errors = validateGlidePathInput(input);
+  const errors = validateGlidePathInput(input, returnMode);
   const hasErrors = Object.keys(errors).length > 0;
 
   const workerRef = useRef<Worker | null>(null);
@@ -82,7 +82,7 @@ export default function Main() {
     inputSnapshot = input,
     returnModeSnapshot = returnMode,
   ) {
-    if (Object.keys(validateGlidePathInput(inputSnapshot)).length > 0) return;
+    if (Object.keys(validateGlidePathInput(inputSnapshot, returnModeSnapshot)).length > 0) return;
     setError(false);
     requestIdRef.current += 1;
     const requestId = requestIdRef.current;

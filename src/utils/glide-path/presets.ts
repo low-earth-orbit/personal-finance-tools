@@ -1,34 +1,12 @@
-import { ALLOCATIONS } from "@/utils/allocations";
+import { DEFAULTS as SWR_DEFAULTS } from "@/utils/swr/presets";
 
 /**
- * Defaults and the capital-market curve for the glide-path recommender.
+ * Defaults for the glide-path recommender.
  *
- * Ported from `analysis/glide_path/recommender.py`. The engine optimizes the equity
- * weight at each step by Monte Carlo; these are the editable inputs and the default
- * return/vol curve (the shared stock/bond blends in `src/utils/allocations.ts`).
+ * Ported from `analysis/glide_path/recommender.py`. The engine optimizes the equity weight at
+ * each step by Monte Carlo; these are the editable inputs. Returns, volatilities and the
+ * stock-bond correlation are the shared `CMA` in `src/utils/allocations.ts`.
  */
-
-/** Anchor: [equityWeight (0..1), nominal geometric mean %, vol %]. */
-export type AllocAnchor = readonly [number, number, number];
-
-/**
- * Default capital-market curve — the same stock/bond blends (stocks 6.4% / 12%, bonds 3.8% /
- * 5.5%, correlation 0.3) the other tools use (nominal geometric % per year; converted to
- * arithmetic, then deflated to real with `inflation`).
- */
-export const DEFAULT_ALLOC_CURVE: AllocAnchor[] = [
-  [1.0, ALLOCATIONS["100/0"].returnPct, ALLOCATIONS["100/0"].volatility],
-  [0.9, ALLOCATIONS["90/10"].returnPct, ALLOCATIONS["90/10"].volatility],
-  [0.8, ALLOCATIONS["80/20"].returnPct, ALLOCATIONS["80/20"].volatility],
-  [0.7, ALLOCATIONS["70/30"].returnPct, ALLOCATIONS["70/30"].volatility],
-  [0.6, ALLOCATIONS["60/40"].returnPct, ALLOCATIONS["60/40"].volatility],
-  [0.5, ALLOCATIONS["50/50"].returnPct, ALLOCATIONS["50/50"].volatility],
-  [0.4, ALLOCATIONS["40/60"].returnPct, ALLOCATIONS["40/60"].volatility],
-  [0.3, ALLOCATIONS["30/70"].returnPct, ALLOCATIONS["30/70"].volatility],
-  [0.2, ALLOCATIONS["20/80"].returnPct, ALLOCATIONS["20/80"].volatility],
-  [0.1, ALLOCATIONS["10/90"].returnPct, ALLOCATIONS["10/90"].volatility],
-  [0.0, ALLOCATIONS["0/100"].returnPct, ALLOCATIONS["0/100"].volatility],
-];
 
 /**
  * Default inputs. Rates are percentages; dollars are today's (real) dollars.
@@ -77,10 +55,15 @@ export const DEFAULTS = {
   /** Real annual cost of borrowing (used only when maxEquityPct > 100). */
   borrowCost: 2,
 
+  // ── Return dynamics (simulated model only) ────────────────
+  /** 10-year variance ratios, shared with the SWR and withdrawal-strategies tools. */
+  stockVr: SWR_DEFAULTS.stockVr,
+  bondVr: SWR_DEFAULTS.bondVr,
+
   // ── Engine / Monte Carlo ──────────────────────────────────
   /** Monte Carlo paths (more = steadier, slower). */
   numPaths: 5000,
-  /** Inflation used to deflate the curve to real. */
+  /** Inflation used to deflate returns to real. */
   inflation: 2.1,
   /** Years each recommended equity allocation is held before the next glide step. */
   interval: 5,
@@ -105,7 +88,7 @@ export const GAMMA_PRESETS = [2, 3, 4, 5] as const;
 /**
  * Settings the web app does not expose: no bequest weight, a 5-year glide step, one equity
  * ceiling for all years, and the default inflation (the forward-block bundle is rescaled at that
- * rate, so another value would move only the iid mode). Applied to every loaded or edited input
+ * rate, so another value would move only the simulated mode). Applied to every loaded or edited input
  * so a value saved by an older version cannot linger unseen.
  */
 export function withFixedSettings<T extends { maxEquityPct: unknown }>(input: T): T {

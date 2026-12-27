@@ -142,11 +142,14 @@ test("lifecycle allocation generates a recommendation under both return models",
   await generate.click();
   await expect(page.getByText(/preferred allocation/i)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("img", { name: /equity weight by age/i })).toBeVisible();
-  await expect(page.getByText(/IID normal draws from the forward-CMA/)).toBeVisible();
+  await expect(page.getByText(/VR\(10\) of 0\.9 for stocks and 1\.5 for bonds/)).toBeVisible();
 
-  // Switching the return model marks the result stale until it is generated again.
+  // Switching the return model marks the result stale until it is generated again. The VR inputs
+  // belong to the simulated model.
   await page.getByRole("button", { name: "Simulation", exact: true }).click();
+  await expect(page.locator("#stockVr")).toBeVisible();
   await page.getByText("Historical sequences", { exact: true }).click();
+  await expect(page.locator("#stockVr")).toHaveCount(0);
   await expect(page.getByText(/Inputs changed/)).toBeVisible();
 
   await generate.click();

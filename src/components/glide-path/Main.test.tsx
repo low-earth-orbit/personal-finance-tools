@@ -25,6 +25,7 @@ vi.mock("./InputForm", () => ({
     <>
       <span data-testid="return-mode">{returnMode}</span>
       <button onClick={() => onChange("startAge", 31)}>Change input</button>
+      <button onClick={() => onChange("bondVr", "")}>Clear bond VR</button>
       <button onClick={() => onReturnModeChange("forward-block")}>Change return mode</button>
       <button onClick={onGenerate}>Generate</button>
       <button onClick={onReset}>Reset</button>
@@ -86,6 +87,18 @@ describe("glide-path Main", () => {
     expect(screen.getByTestId("updating")).toHaveTextContent("true");
   });
 
+  it("needs the VR inputs only under the simulated model", () => {
+    renderWithMantine(<Main />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear bond VR" }));
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    expect(WorkerMock.instances).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Change return mode" }));
+    fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    expect(WorkerMock.instances).toHaveLength(1);
+  });
+
   it("resets the return model along with the inputs", () => {
     renderWithMantine(<Main />);
 
@@ -94,7 +107,7 @@ describe("glide-path Main", () => {
     expect(localStorage.getItem("glide_return_mode")).toBe("forward-block");
 
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-    expect(screen.getByTestId("return-mode")).toHaveTextContent("iid-mc");
-    expect(localStorage.getItem("glide_return_mode")).toBe("iid-mc");
+    expect(screen.getByTestId("return-mode")).toHaveTextContent("simulated");
+    expect(localStorage.getItem("glide_return_mode")).toBe("simulated");
   });
 });

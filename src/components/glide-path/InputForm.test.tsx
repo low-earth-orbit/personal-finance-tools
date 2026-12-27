@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithMantine, screen } from "@/test-utils";
 import { DEFAULTS } from "@/utils/glide-path/presets";
-import type { GlidePathInput } from "@/utils/glide-path/types";
+import type { GlidePathInput, GlidePathReturnMode } from "@/utils/glide-path/types";
 import InputForm from "./InputForm";
 
-function renderForm(input: Partial<GlidePathInput> = {}) {
-  return renderWithMantine(
+function renderForm(
+  input: Partial<GlidePathInput> = {},
+  returnMode: GlidePathReturnMode = "forward-block",
+  onChange = vi.fn(),
+) {
+  renderWithMantine(
     <InputForm
       input={{
         ...DEFAULTS,
@@ -15,8 +19,8 @@ function renderForm(input: Partial<GlidePathInput> = {}) {
         ...input,
       }}
       errors={{}}
-      returnMode="forward-block"
-      onChange={vi.fn()}
+      returnMode={returnMode}
+      onChange={onChange}
       onReturnModeChange={vi.fn()}
       onReset={vi.fn()}
       onGenerate={vi.fn()}
@@ -122,12 +126,34 @@ describe("glide-path InputForm guidance", () => {
     expect(screen.getByText("Max equity")).toBeInTheDocument();
   });
 
+  it("sets the memory of the simulated model, as the SWR tool does", async () => {
+    const onChange = vi.fn();
+    renderForm({}, "simulated", onChange);
+    expect(screen.getByText(/^simulated · VR\(10\) 0\.9 stocks \/ 1\.5 bonds/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Simulation" }));
+
+    expect(await screen.findByRole("textbox", { name: "Stock VR(10)" })).toHaveValue("0.9");
+    fireEvent.change(screen.getByRole("textbox", { name: "Bond VR(10)" }), {
+      target: { value: "2" },
+    });
+    expect(onChange).toHaveBeenCalledWith("bondVr", 2);
+  });
+
+  it("shows history's memory instead of the inputs under historical sequences", async () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Simulation" }));
+
+    expect(await screen.findByText(/VR\(10\): 0\.91 stocks, 2\.66 bonds/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Stock VR(10)" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Bond VR(10)" })).toBeNull();
+  });
+
   it("disables the generate button and shows loading while computing", () => {
     renderWithMantine(
       <InputForm
         input={DEFAULTS}
         errors={{}}
-        returnMode="iid-mc"
+        returnMode="simulated"
         onChange={vi.fn()}
         onReturnModeChange={vi.fn()}
         onReset={vi.fn()}

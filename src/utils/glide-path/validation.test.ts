@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { DEFAULTS } from "./presets";
 import { FIELD_CONSTRAINTS, validateGlidePathInput } from "./validation";
 import type { GlidePathInput } from "./types";
+import { DEFAULTS as SWR_DEFAULTS } from "@/utils/swr/presets";
+import { FIELD_CONSTRAINTS as SWR_CONSTRAINTS } from "@/utils/swr/validation";
 import { FIELD_CONSTRAINTS as WITHDRAWAL_CONSTRAINTS } from "@/utils/withdrawal-strategies/validation";
 
 const base = (o: Partial<GlidePathInput> = {}): GlidePathInput => ({
@@ -72,6 +74,20 @@ describe("validateGlidePathInput", () => {
       expect(validateGlidePathInput(base({ [key]: max }))).toEqual({});
       expect(validateGlidePathInput(base({ [key]: max + 1 }))[key]).toBeTruthy();
       expect(validateGlidePathInput(base({ [key]: -1 }))[key]).toBeTruthy();
+    }
+  });
+
+  it("shares the SWR tool's VR(10) inputs, which history replaces", () => {
+    for (const key of ["stockVr", "bondVr"] as const) {
+      const { min, max } = SWR_CONSTRAINTS[key];
+      expect(DEFAULTS[key]).toBe(SWR_DEFAULTS[key]);
+      expect(FIELD_CONSTRAINTS[key]).toEqual(SWR_CONSTRAINTS[key]);
+      expect(validateGlidePathInput(base({ [key]: min }))).toEqual({});
+      expect(validateGlidePathInput(base({ [key]: max + 0.1 }))[key]).toBeTruthy();
+      expect(validateGlidePathInput(base({ [key]: "" as unknown as number }))[key]).toMatch(
+        /VR\(10\) is required/,
+      );
+      expect(validateGlidePathInput(base({ [key]: max + 0.1 }), "forward-block")).toEqual({});
     }
   });
 

@@ -9,8 +9,7 @@ const VR_LAG = 10;
 const PHI_LIMIT = 0.95;
 const MAX_INNOVATION_CORRELATION = 0.99;
 const YEARS = Math.max(...SWR_HORIZONS);
-const STOCK_SEED = 20_241_001;
-const BOND_SEED = 20_241_002;
+const ASSET_SEEDS = { stock: 20_241_001, bond: 20_241_002 };
 const HISTORY_SEED = 20_241_003;
 
 /** Variance ratio at lag q of an AR(1) process with coefficient phi (unit-variance stationary). */
@@ -75,12 +74,13 @@ export interface AssetPaths extends ReturnPaths {
  * Draw real stock and bond return paths. Each asset's deviation from its mean follows
  * d_t = phi * d_{t-1} + sqrt(1 - phi^2) * sigma * eps_t, which keeps the one-year volatility at
  * sigma; the first deviation is drawn from the stationary distribution (sigma * eps_0). The same
- * paths feed every allocation (common random numbers).
+ * paths feed every allocation (common random numbers). The glide-path tool passes its own `seeds`.
  */
 export function generateAssetPaths(
-  input: SwrInput,
+  input: Omit<SwrInput, "successRate">,
   paths: number = SWR_PATHS,
   years: number = YEARS,
+  seeds: { stock: number; bond: number } = ASSET_SEEDS,
 ): AssetPaths {
   const stock = realArithmeticFromNominalGeometric(
     input.stockReturn,
@@ -98,8 +98,8 @@ export function generateAssetPaths(
   const { value: rhoEps, clamped } = innovationCorrelation(rho, phiStock, phiBond);
 
   const n = paths * years;
-  const zStock = fillNormals(STOCK_SEED, n);
-  const zBond = fillNormals(BOND_SEED, n);
+  const zStock = fillNormals(seeds.stock, n);
+  const zBond = fillNormals(seeds.bond, n);
   const rStock = new Float64Array(n);
   const rBond = new Float64Array(n);
   const kStock = Math.sqrt(1 - phiStock ** 2) * stock.vol;

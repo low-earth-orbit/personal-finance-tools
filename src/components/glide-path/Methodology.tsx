@@ -62,9 +62,12 @@ export default function Methodology() {
             <Text size="sm" c="dimmed">
               Returns come from our capital-market assumptions (stocks {CMA.stockReturn}% a year
               with {CMA.stockVol}% volatility, bonds {CMA.bondReturn}% with {CMA.bondVol}%, before
-              inflation), and results are in today’s dollars. By default each year is drawn
-              independently. Historical sequences instead replays runs of real years from 16
-              countries, 1871–2020, rescaled to the same assumptions.
+              inflation), and results are in today’s dollars. By default they are simulated, as in
+              the Safe Withdrawal Rates tool: the variance ratio over 10 years,{" "}
+              <Strong>VR(10)</Strong>, sets their memory. At 1 each year is independent; below 1 bad
+              decades tend to be followed by recovery; above 1 they tend to continue. Historical
+              sequences instead replays runs of real years from 16 countries, 1871–2020, rescaled to
+              the same assumptions.
             </Text>
 
             <Title order={3} fz="md">
@@ -88,36 +91,42 @@ export default function Methodology() {
               What the model finds
             </Title>
             <Point heading="The return model sets how much equity to hold in retirement.">
-              With independent returns and a fixed 4% withdrawal, the default plan holds 100% equity
-              until 65, drops to about 35%, then climbs back over about 25 years. With historical
+              With simulated returns and a fixed 4% withdrawal, the default plan holds 100% equity
+              until 65, drops to about 45%, then climbs back over about 20 years. With historical
               sequences, 100% equity throughout is about as good as the best path. Compare both.
+            </Point>
+            <Point heading="Memory moves the drop at retirement.">
+              If every year were independent (both VR(10)s at 1), equity at 65 would be about 35%.
+              Bonds whose bad years persist are less of a refuge: at history’s bond VR(10) of 2.66
+              it is about 60%. Stocks that recover also favour more equity; stocks whose losses
+              persist favour less.
             </Point>
             <Point heading="Before retirement, equity stays high.">
               A market fall while you are saving lowers your balance and your withdrawal together,
-              so it cannot cause a shortfall. In the default plan only a higher risk aversion (γ of
-              6 or more) lowers equity clearly before 65. Saving much more, or retiring before your
-              guaranteed income starts, can bring it to about 75–80% in the last working years.
+              so it cannot cause a shortfall. In the default plan only a higher risk aversion lowers
+              equity before 65: to about 90% in the last working years at a γ of 6, and 75% at 8.
+              Saving much more, or retiring before your guaranteed income starts, can bring it to
+              about 90%.
             </Point>
-            <Point heading="About 100% equity is a scenario, not the default.">
+            <Point heading="About 100% equity in retirement is a scenario, not the default.">
               It leans on pre-1990 history, markets that survived, and long nominal bonds as the
               only alternative, whose worst years came in the same wars and inflations that hit
               stocks.
             </Point>
             <Point heading="A higher withdrawal rate wants more equity, not less.">
-              With independent returns, equity at 65 is about 20% at a 3% withdrawal, 35% at 4% and
-              60% at 5%: a higher rate needs more growth to last. Shortfall rises from under 1% to
-              12% and 38%.
+              Equity at 65 is about 35% at a 3% withdrawal, 45% at 4% and 70% at 5%: a higher rate
+              needs more growth to last. Shortfall rises from about 1% to 11% and 35%.
             </Point>
             <Point heading="Accepting cuts replaces the bonds.">
-              Letting withdrawals fall 15% and rise 20% lifts equity at 65 from about 35% to 60% and
-              cuts shortfall from 12% to 4%. With wide limits the best path is 100% equity.
+              Letting withdrawals fall 15% and rise 20% lifts equity at 65 from about 45% to 70% and
+              cuts shortfall from 11% to 4%. With wide limits the best path is 100% equity.
             </Point>
             <Point heading="Guaranteed income mostly changes the constant mix.">
-              With $10,000 a year of CPP, OAS or pension income the best constant weight is 60%
-              equity; with $40,000 it is 100%. The path that changes with age barely moves. The tool
-              needs at least $10,000; with none, rare depleted years dominate the score. For the
-              same reason, a year before that income starts counts for at least $10,000 in the
-              score.
+              With $10,000 a year of CPP, OAS or pension income the best constant weight is about
+              75% equity; with $20,000 or more it is 100%. The path that changes with age barely
+              moves. The tool needs at least $10,000; with none, rare depleted years dominate the
+              score. For the same reason, a year before that income starts counts for at least
+              $10,000 in the score.
             </Point>
           </Stack>
         </SimpleGrid>

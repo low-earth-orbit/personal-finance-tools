@@ -21,6 +21,8 @@ function makeResult(o: ResultOverrides = {}): GlidePathResult {
     gamma: 3,
     interval: 5,
     returnMode: "forward-block" as const,
+    stockVr: null,
+    bondVr: null,
     withdrawalRate: 4,
     floorPct: 0,
     ceilingPct: 0,

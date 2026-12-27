@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULTS, DEFAULT_ALLOC_CURVE, MIN_GUARANTEED_INCOME, type AllocAnchor } from "./presets";
+import { DEFAULTS, MIN_GUARANTEED_INCOME } from "./presets";
 import {
   buildEquityGrid,
   crraUtility,
   describeShape,
   recommendGlidePath,
   tieMiddleArgmax,
+  type MarketAssumptions,
 } from "./engine";
 import type { GlidePathInput } from "./types";
 import { floorCeilingWithdrawal } from "@/utils/withdrawal-strategies/engine";
@@ -105,13 +106,13 @@ describe("recommendGlidePath", () => {
 
   it("re-rolls to a new draw per seed while staying deterministic for that seed", () => {
     const a = recommendGlidePath(base()); // seed 0 (canonical)
-    const b = recommendGlidePath(base(), DEFAULT_ALLOC_CURVE, 1);
-    const c = recommendGlidePath(base(), DEFAULT_ALLOC_CURVE, 1);
+    const b = recommendGlidePath(base(), undefined, 1);
+    const c = recommendGlidePath(base(), undefined, 1);
     // Same seed → identical result.
     expect(b.equityByYear).toEqual(c.equityByYear);
     expect(b.ceIncome).toBe(c.ceIncome);
     // The default (no seed) equals an explicit seed 0.
-    expect(recommendGlidePath(base(), DEFAULT_ALLOC_CURVE, 0).equityByYear).toEqual(a.equityByYear);
+    expect(recommendGlidePath(base(), undefined, 0).equityByYear).toEqual(a.equityByYear);
     // A different seed is a genuinely different draw (moves at least one reported figure).
     const differs =
       a.ceIncome !== b.ceIncome ||
@@ -231,6 +232,24 @@ describe("recommendGlidePath", () => {
   });
 });
 
+describe("recommendGlidePath (simulated memory)", () => {
+  const run = (stockVr: number, bondVr: number) =>
+    recommendGlidePath(base({ numPaths: 1000, stockVr, bondVr }));
+
+  it("scores mean reversion above independent years, and those above persistence", () => {
+    const [reverting, independent, persistent] = [run(0.5, 1), run(1, 1), run(2, 1)];
+    expect(reverting.flatCeIncome).toBeGreaterThan(independent.flatCeIncome * 1.02);
+    expect(independent.flatCeIncome).toBeGreaterThan(persistent.flatCeIncome * 1.02);
+    expect(reverting.badCaseIncome).toBeGreaterThan(persistent.badCaseIncome);
+    expect(persistent.params).toMatchObject({ returnMode: "simulated", stockVr: 2, bondVr: 1 });
+  });
+
+  it("holds more stocks at retirement when bond returns persist", () => {
+    const atRetirement = (bondVr: number) => run(1, bondVr).equityByYear[40];
+    expect(atRetirement(3)).toBeGreaterThan(atRetirement(1));
+  });
+});
+
 describe("recommendGlidePath (forward-block)", () => {
   const run = (overrides: Partial<GlidePathInput> = {}, seed = 0) =>
     recommendGlidePath(base(overrides), undefined, seed, "forward-block");
@@ -243,11 +262,17 @@ describe("recommendGlidePath (forward-block)", () => {
     expect(run({}, 1)).not.toEqual(a);
   });
 
-  it("samples different paths from iid-mc but the same kind of result", () => {
+  it("does not use the VR inputs", () => {
+    const hidden = run({ stockVr: "" as unknown as number, bondVr: 3 });
+    expect(hidden).toEqual(run());
+    expect(hidden.params).toMatchObject({ stockVr: null, bondVr: null });
+  });
+
+  it("samples different paths from the simulated model but the same kind of result", () => {
     const block = run();
-    const iid = recommendGlidePath(base());
-    expect(block.ceIncome).not.toBe(iid.ceIncome);
-    expect(block.equityByYear).toHaveLength(iid.equityByYear.length);
+    const simulated = recommendGlidePath(base());
+    expect(block.ceIncome).not.toBe(simulated.ceIncome);
+    expect(block.equityByYear).toHaveLength(simulated.equityByYear.length);
     expect(block.ceIncome).toBeGreaterThan(DEFAULTS.guaranteedIncome);
     expect(block.ceIncome).toBeLessThan(block.medianIncome);
     for (const w of block.equityByYear) {
@@ -256,11 +281,11 @@ describe("recommendGlidePath (forward-block)", () => {
     }
   });
 
-  it("reaches about the same median balance as the curve the history is rescaled to", () => {
+  it("reaches about the same median balance as the assumptions the history is rescaled to", () => {
     const plan = { maxEquityPct: 5, numPaths: 2000 };
     const block = run(plan);
-    const iid = recommendGlidePath(base(plan));
-    const ratio = block.flatMedianRetirementBalance / iid.flatMedianRetirementBalance;
+    const simulated = recommendGlidePath(base(plan));
+    const ratio = block.flatMedianRetirementBalance / simulated.flatMedianRetirementBalance;
     expect(ratio).toBeGreaterThan(0.8);
     expect(ratio).toBeLessThan(1.25);
   });
@@ -273,11 +298,14 @@ describe("recommendGlidePath (forward-block)", () => {
 });
 
 describe("spending rule", () => {
-  /** A curve with one certain return at every weight, so each path is the same known schedule. */
-  const certain = (nominalPct: number): AllocAnchor[] => [
-    [0, nominalPct, 0],
-    [1, nominalPct, 0],
-  ];
+  /** One certain return on stocks and bonds, so each path is the same known schedule. */
+  const certain = (nominalPct: number): MarketAssumptions => ({
+    stockReturn: nominalPct,
+    stockVol: 0,
+    bondReturn: nominalPct,
+    bondVol: 0,
+    correlation: 0,
+  });
 
   it.each([
     ["the first year's amount every year", 0, 0, 0],
@@ -288,7 +316,8 @@ describe("spending rule", () => {
     const plan = base({ withdrawalRate: 6, floorPct: cut, ceilingPct: raise, startAge: 45 });
     const result = recommendGlidePath(plan, certain(returnPct));
 
-    const r = (1 + returnPct / 100) / (1 + plan.inflation / 100) - 1;
+    // The engine keeps returns in single precision.
+    const r = Math.fround((1 + returnPct / 100) / (1 + plan.inflation / 100) - 1);
     let balance = 0;
     for (let year = 0; year < 20; year++) {
       balance = balance * (1 + r) + plan.annualContribution * (1 + r / 2);

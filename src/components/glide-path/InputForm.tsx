@@ -9,6 +9,7 @@ import FieldHeader from "@/components/shared/FieldHeader";
 import { fieldRowClasses } from "@/components/shared/fieldRow";
 import { GAMMA_PRESETS } from "@/utils/glide-path/presets";
 import { FIELD_CONSTRAINTS } from "@/utils/glide-path/validation";
+import { HISTORY_DYNAMICS } from "@/utils/swr/presets";
 import type {
   GlidePathErrors,
   GlidePathInput,
@@ -61,6 +62,10 @@ export default function InputForm({
   const limitsSummary = constantDollar
     ? "fixed withdrawals"
     : `−${summaryValue(input.floorPct)}% to +${summaryValue(input.ceilingPct)}%`;
+  const historical = returnMode === "forward-block";
+  const modelSummary = historical
+    ? "historical sequences"
+    : `simulated · VR(10) ${summaryValue(input.stockVr)} stocks / ${summaryValue(input.bondVr)} bonds`;
   const isCustomGamma = !GAMMA_PRESETS.some((gamma) => isSame(input.gamma, gamma));
   const leveraged = typeof input.maxEquityPct === "number" && input.maxEquityPct > 100;
   const gammaDescription =
@@ -219,26 +224,46 @@ export default function InputForm({
         <Accordion.Item value="engine">
           <Accordion.Control>
             Simulation
-            <SectionSummary>{`${returnMode === "iid-mc" ? "independent" : "historical"} · ${summaryValue(input.numPaths, (n) => n.toLocaleString())} paths · max ${summaryValue(input.maxEquityPct)}%`}</SectionSummary>
+            <SectionSummary>{`${modelSummary} · ${summaryValue(input.numPaths, (n) => n.toLocaleString())} paths · max ${summaryValue(input.maxEquityPct)}%`}</SectionSummary>
           </Accordion.Control>
           <Accordion.Panel>
             <Stack gap={0}>
               <Stack gap={4} className={`${fieldRowClasses.frame} ${fieldRowClasses.block}`}>
                 <FieldHeader
                   label="Return model"
-                  description="Independent (the default) draws each year's return separately from our forward capital-market assumptions. Historical sequences replays real multi-year return sequences rescaled to the same assumptions, which keeps patterns such as recoveries after crashes and inflation decades. The two can disagree on the equity level, so compare both."
+                  description="Simulated (the default) draws yearly returns from our forward capital-market assumptions, with the memory you set below. Historical sequences replays real multi-year return sequences rescaled to the same assumptions, which keeps patterns such as recoveries after crashes and inflation decades. The two can disagree on the equity level, so compare both."
                 />
                 <SegmentedControl
                   value={returnMode}
                   onChange={(v) => onReturnModeChange(v as GlidePathReturnMode)}
                   data={[
-                    { value: "iid-mc", label: "Independent" },
+                    { value: "simulated", label: "Simulated" },
                     { value: "forward-block", label: "Historical sequences" },
                   ]}
                   size="sm"
                   mt={6}
                 />
               </Stack>
+              {historical ? (
+                <Text size="xs" c="dimmed" className={fieldRowClasses.frame}>
+                  History sets the stock-bond correlation ({HISTORY_DYNAMICS.correlation}) and the
+                  memory, VR(10): {HISTORY_DYNAMICS.stockVr} stocks, {HISTORY_DYNAMICS.bondVr}{" "}
+                  bonds.
+                </Text>
+              ) : (
+                <>
+                  <UserInputFormItem
+                    {...num("stockVr")}
+                    label="Stock VR(10)"
+                    description="Variance ratio over 10 years. Below 1: a bad decade tends to be followed by recovery. 1 means independent years."
+                  />
+                  <UserInputFormItem
+                    {...num("bondVr")}
+                    label="Bond VR(10)"
+                    description="Above 1: bond returns persist, so a bad decade tends to continue. 1 means independent years."
+                  />
+                </>
+              )}
               <Stack gap={0}>
                 <UserInputFormItem
                   {...num("maxEquityPct")}
