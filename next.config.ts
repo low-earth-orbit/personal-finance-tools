@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   allowedDevOrigins: ["127.0.0.1"],
   reactCompiler: true,
+  // Keep `next dev` from adding its own instructions block to AGENTS.md.
+  agentRules: false,
   experimental: {
     // Turbopack's on-disk dev cache has twice left `next dev` unusable here (runaway worker
     // processes, then a `next/font/google` resolve error). Cold starts take ~2s without it, so
