@@ -633,15 +633,13 @@ export function recommendGlidePath(
   const st = computeStats(yearIdx, ctxStats, gamma);
 
   // ── best single constant (flat) equity weight ────────────────────────────────
-  // The glide path's edge over the best *constant* allocation is typically tiny, so we
-  // report that simpler alternative for the UI to quantify the gap and recommend the
-  // behaviorally-stickier flat weight. Choose it on its own selection sample, independent
+  // A simpler alternative for the UI, which recommends it unless a more detailed allocation is
+  // clearly better (recommendation.ts). Choose it on its own selection sample, independent
   // of both the optimization sample (tail-sensitive utility plus leverage can overfit
   // rare bad paths and pick a fragile constant weight) and the stats sample (an argmax
   // over candidates on the scoring draw would hand the flat comparator a selection
   // advantage over the fixed glide). The winner is then scored on the same stats sample
-  // as the glide. The raw optimized glide is still returned and charted; the UI can
-  // recommend this flatter comparator when it is materially better.
+  // as the glide.
   const bestFlatG = bestConstant(ctxSelect, retirementMaxGrid);
   const flatStats = computeStats(new Int32Array(nYears).fill(bestFlatG), ctxStats, gamma);
 

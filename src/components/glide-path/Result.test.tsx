@@ -198,7 +198,7 @@ describe("glide-path Result", () => {
         expect(screen.getByText(figure)).toBeInTheDocument();
       }
       expect(screen.getByText(/The model prefers the two-number allocation/)).toHaveTextContent(
-        "holding one weight for life would give up more than 1% of CE income or 1 point of shortfall, and a more detailed path would not add that much",
+        "one weight for life is clearly worse than the best alternative (more than 1% less CE income or 1 point more shortfall), and a more detailed path is not clearly better",
       );
       expect(screen.getByText("Alternative — Optimized glide path")).toBeInTheDocument();
       expect(screen.getByText("Alternative — Constant 60% equity")).toBeInTheDocument();
@@ -228,6 +228,17 @@ describe("glide-path Result", () => {
       expect(screen.queryByText("Alternative — Optimized glide path")).toBeNull();
       expect(
         screen.getByText(/The optimized glide path is this same allocation\./),
+      ).toBeInTheDocument();
+    });
+
+    it("is accounted for when it equals the constant and the glide leads", () => {
+      const same = { ...twoNumber, workingPct: 60, retirementPct: 60, ceIncome: 50000 };
+      renderResult(makeResult({ ceIncome: 60000, twoNumber: same }));
+
+      expect(screen.getByRole("heading", { name: "Optimized glide path" })).toBeInTheDocument();
+      expect(screen.getByText("Alternative — Constant 60% equity")).toBeInTheDocument();
+      expect(
+        screen.getByText("The best two-number allocation is this same allocation."),
       ).toBeInTheDocument();
     });
 
@@ -339,7 +350,7 @@ describe("glide-path Result", () => {
     expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
     expect(
       screen.getByText(
-        /The model prefers the glide path because a simpler allocation would give up more than 1% of CE income or 1 point of shortfall/i,
+        /The model prefers the glide path because each simpler allocation is clearly worse than a more detailed one \(more than 1% less CE income or 1 point more shortfall\)/i,
       ),
     ).toBeInTheDocument();
   });

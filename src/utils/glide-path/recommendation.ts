@@ -18,7 +18,8 @@ import type { AllocationKind, AllocationOutcomes, GlidePathInput, GlidePathResul
 // 0.3-5.2% (median 1.5%). CE moved by up to 1.2% between seeds, that edge by up to 0.42 points.
 // The simulated defaults (VR(10) 0.9 / 1.5) behave much the same: edge 0.2-4.1% (median 0.9%).
 // Where the glide clearly beats the constant, the two-number allocation is usually close enough to
-// it to be picked: in 31 of 33 runs at the simulated defaults, 38 of 42 with independent years.
+// it to be picked: over six seeds, in 88 of 99 runs at the simulated defaults and 118 of 127 with
+// independent years.
 export const SIMPLICITY_CE_THRESHOLD = 0.01;
 export const SIMPLICITY_SHORTFALL_THRESHOLD = 0.01;
 /** Shortfall at or above this is flagged, and no allocation is shown as preferred. */

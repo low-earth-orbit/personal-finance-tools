@@ -444,14 +444,14 @@ export default function Result({
 
   /** Why the simplicity rule picked `kind`. */
   const reasonFor = (kind: AllocationKind): string => {
-    const gap = `more than ${CE_LIMIT} of CE income or ${SHORTFALL_LIMIT} of shortfall`;
+    const worse = `more than ${CE_LIMIT} less CE income or ${SHORTFALL_LIMIT} more shortfall`;
     const reasons: Record<AllocationKind, string | null> = {
       constant:
         shown.length > 1
           ? `The model prefers the constant allocation because nothing more detailed is clearly better (within ${CE_LIMIT} on CE income and ${SHORTFALL_LIMIT} on shortfall).`
           : null,
-      twoNumber: `The model prefers the two-number allocation: holding one weight for life would give up ${gap}, and a more detailed path would not add that much.`,
-      glide: `The model prefers the glide path because a simpler allocation would give up ${gap}.`,
+      twoNumber: `The model prefers the two-number allocation: one weight for life is clearly worse than the best alternative (${worse}), and a more detailed path is not clearly better.`,
+      glide: `The model prefers the glide path because each simpler allocation is clearly worse than a more detailed one (${worse}).`,
     };
     const leftOut = shown
       .filter((k) => tailDominated[k])
@@ -595,6 +595,11 @@ export default function Result({
                     <Eyebrow>Alternative — {titles[kind]}</Eyebrow>
                     <ShapeSummary kind={kind} input={input} result={result} compact />
                     <OutcomeMetrics stats={statsFor(kind)} compact />
+                    {sameNote(kind) && (
+                      <Text size="xs" c="dimmed">
+                        {sameNote(kind)}
+                      </Text>
+                    )}
                   </Stack>
                 </Card>
               ))}
