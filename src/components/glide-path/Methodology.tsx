@@ -103,9 +103,9 @@ export default function Methodology() {
               In the default plan, 100% equity while working and about 55% in retirement comes
               within about 0.5% of the glide path’s CE income, 3% above the best constant weight.
               About as many portfolios run out as with the constant weight, but later. The glide
-              path’s shortfall is about 1 point lower, near the tool’s limit, so another simulation
-              sample can favour either. The full path matters more if you save a lot or have little
-              guaranteed income.
+              path’s shortfall is about 0.9 points lower, near the tool’s limit, so another
+              simulation sample can favour either. The full path matters more if you save a lot or
+              have little guaranteed income.
             </Point>
             <Point heading="Memory moves the drop at retirement.">
               If every year were independent (both VR(10)s at 1), equity at 65 would be about 35%.

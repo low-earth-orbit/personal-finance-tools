@@ -88,7 +88,9 @@ export function pickRecommendation(input: GlidePathInput, result: GlidePathResul
     ceIsDegenerate(outcomes[kind].ceIncome, outcomes[kind].medianIncome, input.guaranteedIncome);
   const clearlyBeats = (a: AllocationKind, b: AllocationKind) =>
     outcomes[a].ceIncome > outcomes[b].ceIncome * (1 + SIMPLICITY_CE_THRESHOLD) ||
-    outcomes[a].depletion < outcomes[b].depletion - SIMPLICITY_SHORTFALL_THRESHOLD;
+    // In basis points, the precision of a result, so that a lead of exactly 1 point never counts.
+    Math.round((outcomes[b].depletion - outcomes[a].depletion) * 1e4) >
+      SIMPLICITY_SHORTFALL_THRESHOLD * 1e4;
 
   const usable = ALLOCATION_KINDS.filter((kind) => !isTailDominated(kind));
   const pick = usable.find(

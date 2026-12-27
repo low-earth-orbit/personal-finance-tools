@@ -231,6 +231,39 @@ describe("glide-path Result", () => {
       ).toBeInTheDocument();
     });
 
+    it("gives a true reason when only the glide clearly beats the constant", () => {
+      // The pair is 0.7% above the constant, the glide 1.03%.
+      const close = { ...twoNumber, ceIncome: 48591, depletion: 0.0948 };
+      const flat = { flatCeIncome: 48262, flatDepletion: 0.0936 };
+      renderResult(makeResult({ ...flat, ceIncome: 48761, depletion: 0.0929, twoNumber: close }));
+
+      expect(screen.getByText(/The model prefers the two-number allocation/)).toHaveTextContent(
+        "one weight for life is clearly worse than the best alternative",
+      );
+    });
+
+    it("leads with the constant when the glide equals it and the pair is only partly better", () => {
+      // The pair wins on CE income and loses on shortfall, so the rule lands on the glide.
+      const mixed = { ...twoNumber, ceIncome: 51000, depletion: 0.065 };
+      renderResult(
+        makeResult({
+          equityByYear: Array.from({ length: 70 }, () => 0.6),
+          ceIncome: 50000,
+          flatCeIncome: 50000,
+          depletion: 0.05,
+          flatDepletion: 0.05,
+          twoNumber: mixed,
+        }),
+      );
+
+      expect(screen.getByRole("heading", { name: "Constant 60% equity" })).toBeInTheDocument();
+      expect(screen.queryByText("Alternative — Constant 60% equity")).toBeNull();
+      expect(
+        screen.getByText(/The optimized glide path is this same allocation\./),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/nothing more detailed is clearly better/)).toBeNull();
+    });
+
     it("is accounted for when it equals the constant and the glide leads", () => {
       const same = { ...twoNumber, workingPct: 60, retirementPct: 60, ceIncome: 50000 };
       renderResult(makeResult({ ceIncome: 60000, twoNumber: same }));

@@ -229,6 +229,9 @@ describe("recommendGlidePath", () => {
     expect(Math.max(...r.equityByYear.slice(0, retireStart))).toBeGreaterThan(0.5);
     expect(r.schedule.find((block) => block.yearStart === retireStart)?.phase).toBe("retire");
     expect(r.params.retirementMaxLeverage).toBe(0.5);
+    // The two-number allocation has the same two ceilings.
+    expect(r.twoNumber.workingPct).toBeGreaterThan(50);
+    expect(r.twoNumber.retirementPct).toBeLessThanOrEqual(50);
   });
 });
 

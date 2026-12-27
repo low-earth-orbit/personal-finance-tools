@@ -64,7 +64,7 @@ export function buildGlidePathChartData(
   return data;
 }
 
-function ChartTooltip({
+export function ChartTooltip({
   payload,
   showTwoNumber,
 }: {
@@ -99,7 +99,7 @@ export default function GlidePathChart({
   result: GlidePathResult;
   /** Hide the constant-equity reference line when that constant is itself degenerate. */
   showConstant?: boolean;
-  /** Hide the two-number line when it is degenerate or repeats one of the other two. */
+  /** Hide the two-number line when it is degenerate or repeats the constant one. */
   showTwoNumber?: boolean;
 }) {
   const retireAge = input.startAge + result.params.accumYears;

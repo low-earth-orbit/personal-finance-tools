@@ -396,7 +396,7 @@ export default function Result({
     );
   }
 
-  const { pick, tailDominated } = pickRecommendation(input, result);
+  const { pick: rulePick, tailDominated } = pickRecommendation(input, result);
   const outcomes = outcomesByKind(result);
   const { accumYears, guaranteed, guaranteedDelay, withdrawalRate, bequestWeight } = result.params;
   const { workingPct, retirementPct } = result.twoNumber;
@@ -430,6 +430,7 @@ export default function Result({
   const simplestName = (kind: AllocationKind) =>
     ALLOCATION_KINDS.find((simpler) => sameSchedule(simpler, kind)) ?? kind;
   const shown = ALLOCATION_KINDS.filter((kind) => simplestName(kind) === kind).reverse();
+  const pick = rulePick && simplestName(rulePick);
   /** Says which other searches ended on this schedule, or null when none did. */
   const sameNote = (kind: AllocationKind): string | null => {
     const others = ALLOCATION_KINDS.filter((k) => k !== kind && simplestName(k) === kind);
@@ -447,7 +448,7 @@ export default function Result({
     const worse = `more than ${CE_LIMIT} less CE income or ${SHORTFALL_LIMIT} more shortfall`;
     const reasons: Record<AllocationKind, string | null> = {
       constant:
-        shown.length > 1
+        shown.length > 1 && rulePick === "constant"
           ? `The model prefers the constant allocation because nothing more detailed is clearly better (within ${CE_LIMIT} on CE income and ${SHORTFALL_LIMIT} on shortfall).`
           : null,
       twoNumber: `The model prefers the two-number allocation: one weight for life is clearly worse than the best alternative (${worse}), and a more detailed path is not clearly better.`,

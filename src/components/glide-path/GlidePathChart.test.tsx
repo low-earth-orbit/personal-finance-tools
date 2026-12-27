@@ -1,5 +1,7 @@
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { buildEquityAxis, buildGlidePathChartData } from "./GlidePathChart";
+import { renderWithMantine } from "@/test-utils";
+import { buildEquityAxis, buildGlidePathChartData, ChartTooltip } from "./GlidePathChart";
 
 describe("buildEquityAxis", () => {
   it("keeps 100% as the minimum axis ceiling", () => {
@@ -38,5 +40,21 @@ describe("buildGlidePathChartData", () => {
     // The two-number line changes in the first retirement year.
     expect(data[29]).toMatchObject({ age: 64, twoNumber: 90, phase: "accum" });
     expect(data[30]).toMatchObject({ age: 65, twoNumber: 50, phase: "retire" });
+  });
+});
+
+describe("ChartTooltip", () => {
+  const payload = [{ payload: { age: 70, equity: 45, twoNumber: 55, phase: "retire" as const } }];
+
+  it("gives each allocation its own equity", () => {
+    renderWithMantine(<ChartTooltip payload={payload} showTwoNumber />);
+    expect(screen.getByText("Glide path 45%")).toBeInTheDocument();
+    expect(screen.getByText("Two-number 55%")).toBeInTheDocument();
+  });
+
+  it("names one equity when the two-number line is hidden", () => {
+    renderWithMantine(<ChartTooltip payload={payload} showTwoNumber={false} />);
+    expect(screen.getByText("Equity 45%")).toBeInTheDocument();
+    expect(screen.queryByText(/Two-number/)).toBeNull();
   });
 });

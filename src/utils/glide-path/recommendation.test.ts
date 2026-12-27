@@ -43,6 +43,9 @@ describe("pickRecommendation", () => {
   it("keeps the glide when it cuts shortfall by more than a point", () => {
     expect(pick({ flatDepletion: 0.041 })).toBe("glide");
     expect(pick({ flatDepletion: 0.04 })).toBe("constant");
+    // Exactly one point, although 0.1101 - 0.01 is above 0.1001 in floating point.
+    expect(pick({ depletion: 0.1001, flatDepletion: 0.1101 })).toBe("constant");
+    expect(pick({ depletion: 0.1001, flatDepletion: 0.1102 })).toBe("glide");
   });
 
   it("puts the CE threshold at 1%", () => {
@@ -72,6 +75,11 @@ describe("pickRecommendation", () => {
       // A shortfall lead over the constant counts too.
       const lowShortfall = { depletion: 0.03 };
       expect(pick({ flatDepletion: 0.045, twoNumber: lowShortfall })).toBe("twoNumber");
+    });
+
+    it("prefers two numbers when they alone clearly beat the constant", () => {
+      // 58,100 is 1.04% above 57,500; the glide's 58,000 is 0.87% above it.
+      expect(pick({ twoNumber: { ceIncome: 58100, depletion: 0.03 } })).toBe("twoNumber");
     });
 
     it("prefers the glide when it clearly beats two numbers on either measure", () => {
