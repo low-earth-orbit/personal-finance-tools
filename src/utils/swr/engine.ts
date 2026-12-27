@@ -74,13 +74,19 @@ export interface AssetPaths extends ReturnPaths {
  * Draw real stock and bond return paths. Each asset's deviation from its mean follows
  * d_t = phi * d_{t-1} + sqrt(1 - phi^2) * sigma * eps_t, which keeps the one-year volatility at
  * sigma; the first deviation is drawn from the stationary distribution (sigma * eps_0). The same
- * paths feed every allocation (common random numbers). The glide-path tool passes its own `seeds`.
+ * paths feed every allocation (common random numbers).
+ *
+ * `order` lays out both the random draws and the returns: "path" (the default) at
+ * [path * years + year], "year" at [year * paths + path]. The glide-path tool, whose number of
+ * years follows its inputs, uses "year" so that a longer plan keeps the draws of the years it
+ * already had. It also passes its own `seeds`.
  */
 export function generateAssetPaths(
   input: Omit<SwrInput, "successRate">,
   paths: number = SWR_PATHS,
   years: number = YEARS,
   seeds: { stock: number; bond: number } = ASSET_SEEDS,
+  order: "path" | "year" = "path",
 ): AssetPaths {
   const stock = realArithmeticFromNominalGeometric(
     input.stockReturn,
@@ -107,8 +113,9 @@ export function generateAssetPaths(
   const orthStationary = Math.sqrt(1 - rho ** 2);
   const orthInnovation = Math.sqrt(1 - rhoEps ** 2);
 
+  const [pathStride, yearStride] = order === "path" ? [years, 1] : [1, paths];
   for (let p = 0; p < paths; p++) {
-    const base = p * years;
+    const base = p * pathStride;
     // Stationary first year: the same-year correlation is rho itself.
     const e0s = zStock[base];
     const e0b = rho * e0s + orthStationary * zBond[base];
@@ -117,12 +124,13 @@ export function generateAssetPaths(
     rStock[base] = stock.mean + dStock;
     rBond[base] = bond.mean + dBond;
     for (let t = 1; t < years; t++) {
-      const es = zStock[base + t];
-      const eb = rhoEps * es + orthInnovation * zBond[base + t];
+      const k = base + t * yearStride;
+      const es = zStock[k];
+      const eb = rhoEps * es + orthInnovation * zBond[k];
       dStock = phiStock * dStock + kStock * es;
       dBond = phiBond * dBond + kBond * eb;
-      rStock[base + t] = stock.mean + dStock;
-      rBond[base + t] = bond.mean + dBond;
+      rStock[k] = stock.mean + dStock;
+      rBond[k] = bond.mean + dBond;
     }
   }
 

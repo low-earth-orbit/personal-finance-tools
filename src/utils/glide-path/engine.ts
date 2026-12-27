@@ -113,7 +113,7 @@ interface AssetSample {
 /** Turns a sample's seed into the seed of its bond stream (the stock stream uses it as is). */
 const BOND_STREAM = 0x1b873593;
 
-/** Paths from the SWR tool's simulated model, reordered from path-major to year-major. */
+/** Paths from the SWR tool's simulated model. */
 function sampleSimulatedPaths(
   input: GlidePathInput,
   market: MarketAssumptions,
@@ -126,16 +126,9 @@ function sampleSimulatedPaths(
     n,
     years,
     { stock: seed, bond: (seed ^ BOND_STREAM) >>> 0 },
+    "year",
   );
-  const eqPaths = new Float32Array(years * n);
-  const bdPaths = new Float32Array(years * n);
-  for (let p = 0; p < n; p++) {
-    for (let i = 0; i < years; i++) {
-      eqPaths[i * n + p] = stock[p * years + i];
-      bdPaths[i * n + p] = bond[p * years + i];
-    }
-  }
-  return { n, eqPaths, bdPaths };
+  return { n, eqPaths: Float32Array.from(stock), bdPaths: Float32Array.from(bond) };
 }
 
 // ── simulation context ────────────────────────────────────────────────────────

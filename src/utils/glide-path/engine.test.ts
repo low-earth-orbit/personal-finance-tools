@@ -244,6 +244,14 @@ describe("recommendGlidePath (simulated memory)", () => {
     expect(persistent.params).toMatchObject({ returnMode: "simulated", stockVr: 2, bondVr: 1 });
   });
 
+  it("draws the same working years whatever age the plan runs to", () => {
+    // Equity is 0% or 5%, so the allocation cannot move the balance.
+    const balance = (planningAge: number) =>
+      recommendGlidePath(base({ planningAge, maxEquityPct: 5 })).flatMedianRetirementBalance;
+    expect(balance(94)).toBe(balance(95));
+    expect(balance(96)).toBe(balance(95));
+  });
+
   it("holds more stocks at retirement when bond returns persist", () => {
     const atRetirement = (bondVr: number) => run(1, bondVr).equityByYear[40];
     expect(atRetirement(3)).toBeGreaterThan(atRetirement(1));

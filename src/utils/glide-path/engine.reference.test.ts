@@ -66,7 +66,7 @@ function drawReturns(input: GlidePathInput, mode: GlidePathReturnMode, seed: num
   const [stockLeft, bondLeft] = [Math.sqrt(1 - a * a), Math.sqrt(1 - b * b)];
   // Shocks correlate more than returns do when the two assets' memories differ.
   const shock = (CMA.correlation * (1 - a * b)) / (stockLeft * bondLeft);
-  // Each path takes `years` consecutive numbers from its asset's stream.
+  // Each year takes `n` consecutive numbers from its asset's stream, one per path.
   const z1 = fillNormals(seed >>> 0, years * n);
   const z2 = fillNormals((seed ^ 0x1b873593) >>> 0, years * n);
   const equities = new Float64Array(years * n);
@@ -74,7 +74,7 @@ function drawReturns(input: GlidePathInput, mode: GlidePathReturnMode, seed: num
   for (let path = 0; path < n; path++) {
     let [x, y] = [0, 0]; // each asset's standardized distance from its mean
     for (let year = 0; year < years; year++) {
-      const [e1, e2] = [z1[path * years + year], z2[path * years + year]];
+      const [e1, e2] = [z1[year * n + path], z2[year * n + path]];
       const rho = year === 0 ? CMA.correlation : shock;
       const e = rho * e1 + Math.sqrt(1 - rho * rho) * e2;
       x = year === 0 ? e1 : a * x + stockLeft * e1;
@@ -279,8 +279,9 @@ describe("recommendGlidePath against a plain simulation of the same draws", () =
         [result.flatMedianBequest, c.finalBalance],
       ];
       for (const [engine, plain] of dollars) expect(Math.abs(engine - plain)).toBeLessThan(0.51);
-      expect(result.depletion).toBeCloseTo(g.shortfall, 4);
-      expect(result.flatDepletion).toBeCloseTo(c.shortfall, 4);
+      // One path in 8,000 is 0.0125 points, so a share can sit exactly between two rounded values.
+      expect(Math.abs(result.depletion - g.shortfall)).toBeLessThan(0.000051);
+      expect(Math.abs(result.flatDepletion - c.shortfall)).toBeLessThan(0.000051);
       // The two plans differ, so a figure copied from one to the other would be caught.
       expect(new Set([g.ce, c.ce]).size).toBe(2);
     },

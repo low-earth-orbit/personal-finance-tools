@@ -128,6 +128,26 @@ describe("computeSwrTable", () => {
     expect(table.flooredYears).toBe(0);
   });
 
+  it("keeps its default draws, path by path", () => {
+    const seeds = { stock: 20_241_001, bond: 20_241_002 };
+    const { stock, bond } = generateAssetPaths(input, 3, 4);
+    expect({ stock, bond }).toEqual({
+      stock: generateAssetPaths(input, 3, 4, seeds, "path").stock,
+      bond: generateAssetPaths(input, 3, 4, seeds, "path").bond,
+    });
+    // The first path is the start of the stream: more paths leave it as it is.
+    expect(generateAssetPaths(input, 5, 4).stock.slice(0, 12)).toEqual(stock);
+  });
+
+  it("keeps the years a shorter plan had when drawn year by year", () => {
+    const paths = 3;
+    const seeds = { stock: 1, bond: 2 };
+    const short = generateAssetPaths(input, paths, 4, seeds, "year");
+    const long = generateAssetPaths(input, paths, 6, seeds, "year");
+    expect(long.stock.slice(0, 4 * paths)).toEqual(short.stock);
+    expect(long.bond.slice(0, 4 * paths)).toEqual(short.bond);
+  });
+
   it("matches a brute-force bisection simulation for one cell", () => {
     const paths = 2000;
     const years = 30;
