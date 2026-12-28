@@ -14,6 +14,7 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
+from analysis.glide_path.research_history import real_leg
 from analysis.glide_path.interactive import _ask, _ask_choice, collect_argv, format_reproduction_command
 from analysis.glide_path.markets import (
     CMA_CURVE,
@@ -155,6 +156,34 @@ class JstHistoryTests(unittest.TestCase):
             sample_indices(5, 4, 2, mode="historical-block", block_years=0, seed=1)
         with self.assertRaisesRegex(ValueError, "unsupported historical mode"):
             sample_indices(5, 4, 2, mode="other", block_years=2, seed=1)
+
+
+class SimulatedRealBondTests(unittest.TestCase):
+    def setUp(self):
+        rng = np.random.default_rng(0)
+        n = 40_000
+        equity = 0.05 + 0.12 * rng.standard_normal(n)
+        self.before_inflation = 0.04 + 0.05 * rng.standard_normal(n) + 0.1 * equity
+        self.inflation_loss = 0.05 * rng.standard_normal(n)
+        self.history = ReturnHistory(
+            years=np.arange(n), equity=equity,
+            fixed_income=self.before_inflation - self.inflation_loss, label="toy", country_count=1,
+        )
+
+    def test_real_leg_hits_stock_and_nominal_bond_correlations(self):
+        leg = real_leg(self.history, 0.015, 0.055, 0.30, 0.30, seed=1, link=0.65,
+                       nominal=self.before_inflation)
+        self.assertAlmostEqual(leg.mean(), 0.015)
+        self.assertAlmostEqual(leg.std(), 0.055)
+        self.assertAlmostEqual(np.corrcoef(leg, self.history.equity)[0, 1], 0.30, delta=0.02)
+        self.assertAlmostEqual(np.corrcoef(leg, self.before_inflation)[0, 1], 0.65, delta=0.02)
+        # The nominal bond's inflation losses are not shared.
+        self.assertAlmostEqual(np.corrcoef(leg, self.inflation_loss)[0, 1], 0.0, delta=0.02)
+
+    def test_real_leg_without_a_nominal_bond_is_linked_to_stocks_only(self):
+        leg = real_leg(self.history, 0.015, 0.055, 0.30, 0.30, seed=1)
+        self.assertAlmostEqual(np.corrcoef(leg, self.history.equity)[0, 1], 0.30, delta=0.02)
+        self.assertLess(abs(np.corrcoef(leg, self.before_inflation)[0, 1]), 0.10)
 
 
 class GlidePathMarketTests(unittest.TestCase):

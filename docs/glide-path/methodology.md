@@ -37,7 +37,7 @@ Default household: age 25 with nothing saved, $10k/yr contributions for 40 years
 4. **A higher withdrawal rate wants more equity, not less.** Under iid, equity at 65 is 20% for a 3% withdrawal, 30–35% for 4% and 60% for 5%, with shortfalls of 0.5%, 12% and 37% (§2f).
 5. **Accepting spending cuts replaces bonds.** Letting withdrawals fall 15% and rise 20% lifts equity at 65 to 60–70% and cuts shortfall from 12% to 4–5%. With wide limits, 100% equity is best throughout, in both models (§2f).
 6. **Forward-block prefers stocks because of long nominal bonds.** Their bad years came in long spells of inflation and war in which stocks also lost. In retirement at 4%, the best constant weight is 90% with historical bonds and 50% with the same bonds without their inflation losses (§4a).
-7. **A real bond earns a place in retirement.** At a 1.50% real return, 0.3pp below the nominal bond, it lowers the best constant retirement weight to about 60% and adds about 3% of CE at a 4% withdrawal, and 1.3–1.4% at 3% (§4c). Mixing real and nominal bonds limits the loss from guessing the regime wrong (§4d).
+7. **A real bond earns a place in retirement.** At a 1.50% real return, 0.3pp below the nominal bond, it lowers the best constant retirement weight to about 60% and adds 2.6–2.8% of CE at a 4% withdrawal, and 1.3–1.4% at 3% (§4c). Mixing real and nominal bonds limits the loss from guessing the regime wrong (§4d).
 8. **If you don't know which model is right, 60–70% equity in retirement is the safe middle.** It costs at most 1.6% of CE in any regime tested, against up to 5.5% for 100% and 4.2% for 40% (§3d).
 
 The app compares three allocations from the selected model's simulation: the optimized glide, the best two-number allocation (one weight while working, one in retirement) and the best constant weight. It recommends the simplest one that no more detailed one clearly beats (§1.5). Run iid and forward-block (`--compare-modes` in the CLI), or both settings of **Return model** under Simulation in the app: they agree on the saving years and disagree on retirement.
@@ -100,7 +100,7 @@ The app compares three allocations from the selected model's simulation: the opt
 | **Carry** | The income a bond earns from its starting yield, before any price change. |
 | **Term premium** | The extra expected return long bonds earn over short ones for bearing rate risk. |
 | **Bond sleeve** | The non-equity part of the portfolio; §4d mixes real and nominal bonds in it. |
-| **Simulated real bond** | §4's first version of a real-return bond: a simulated series with a chosen real return, 5.5% volatility, a 0.30 correlation with stocks and mild persistence. Its bad years land with stocks' only as often as that correlation implies (§4c). |
+| **Simulated real bond** | §4's first version of a real-return bond: a simulated series with a chosen real return, 5.5% volatility, a 0.30 correlation with stocks, a 0.65 correlation with nominal bonds before inflation, and mild persistence (§4c). |
 | **Real-bond proxy** | §4's second version: the historical JST bond without its inflation losses, rescaled to a chosen return and volatility. It keeps history's timing against stocks (§4a). |
 | **TIPS / RRB** | Inflation-linked government bonds: US Treasury Inflation-Protected Securities and Canadian Real Return Bonds. VTIP is a US short-TIPS ETF. |
 | **JST** | The [Jordà–Schularick–Taylor Macrohistory database](https://www.macrohistory.net/database/) (R6): annual returns for 16 countries with both stock and bond series, 1871–2020. |
@@ -576,7 +576,7 @@ The household is §3b's retiree ($1M at 65, 30 years, constant dollars, $20k gua
 **In short:**
 
 - **Nominal bonds lose because of long spells in which stocks lost too,** mostly wars and inflations. Without the inflation losses the same bond would hold half the portfolio (§4a).
-- **At a 1.50% real return, a real bond takes about 40% of the portfolio at a 4% withdrawal** and adds about 3% of CE. At 3% it takes 65–75% and adds 1.3–1.4% (§4c).
+- **At a 1.50% real return, a real bond takes about 40% of the portfolio at a 4% withdrawal** and adds 2.6–2.8% of CE. At 3% it takes 65–75% and adds 1.3–1.4% (§4c).
 - **It hardly matters which version of a real bond is tested:** one built from a simulation or one built from history's yields (§4c).
 - **Mixing real and nominal bonds insures against not knowing the regime;** it is not a free gain (§4d).
 
@@ -620,8 +620,10 @@ This is accounting, not cause and effect. Inflation targeting is the likely **co
 
 Two versions of a long real bond are tested, each rescaled to the real returns below with 5.5% volatility:
 
-- **Simulated real bond.** Built like step 2 of §4a, with a 0.30 correlation with stocks and milder persistence (VR(10) 1.66, φ = 0.30). Its bad years land with stocks' only as often as that correlation implies.
-- **Real-bond proxy** of §4a. Year to year it moves with stocks less (correlation 0.22), but it keeps history's decade-scale timing against them, the interest-rate cycle (10-year correlation 0.41, against 0.21 for the simulated real bond).
+- **Simulated real bond.** Built like step 2 of §4a, with a 0.30 correlation with stocks, and also linked to the nominal bond (below). The part it shares with neither has mild persistence (φ = 0.30), and the whole series has a VR(10) of 1.77.
+- **Real-bond proxy** of §4a. Year to year it moves with stocks less (correlation 0.22), but it keeps history's decade-scale timing against them, the interest-rate cycle (10-year correlation 0.41, against 0.37 for the simulated real bond).
+
+**The link to nominal bonds.** Real and nominal bonds share moves in real yields, but not the nominal bond's inflation losses. The simulated real bond therefore has a 0.65 correlation with the nominal bond's return _before_ inflation. That is what US data show: 0.64–0.65 between the yearly real returns of TIPS and the pre-inflation returns of Treasuries of the same maturity (5 and 10 years, 2004–2025; 22 years, so a standard error of about 0.13). Its correlation with the nominal bond's _real_ return is then 0.50 over the full history, where inflation separates the two, and 0.66 in 1990–2020; in the US data it is 0.60–0.63. The link matters little for the results: from 0.50 to 0.80, the gain from the 1.50% real bond at a 4% withdrawal stays at 2.4–2.7% of CE (§4d's method, 6 simulated series). With no link it is 3.1%.
 
 A real bond whose bad years matched stocks' the way the nominal bond's did would gain nothing. No data can say which version the future will resemble.
 
@@ -629,19 +631,19 @@ The real return is an arithmetic average, net of costs. The base is **1.50%**, 0
 
 | Real return | 4%: simulated real bond | 4%: real-bond proxy | 3%: simulated real bond | 3%: real-bond proxy |
 | --- | --- | --- | --- | --- |
-| 1.00% | 69.5%, +$929 (1.7%) | 70%, +$722 (1.4%) | 41.5%, +$551 (1.1%) | 35%, +$566 (1.2%) |
-| **1.50% (base)** | 59.5%, +$1,709 (3.2%) | 60%, +$1,510 (2.8%) | 35.5%, +$653 (1.3%) | 25%, +$679 (1.4%) |
-| 2.00% | 50%, +$2,660 (5.0%) | 50%, +$2,536 (4.8%) | 31%, +$728 (1.5%) | 15%, +$757 (1.5%) |
+| 1.00% | 72%, +$681 (1.3%) | 70%, +$722 (1.4%) | 40.5%, +$510 (1.0%) | 35%, +$566 (1.2%) |
+| **1.50% (base)** | 61.5%, +$1,409 (2.6%) | 60%, +$1,510 (2.8%) | 33.5%, +$625 (1.3%) | 25%, +$679 (1.4%) |
+| 2.00% | 52%, +$2,351 (4.4%) | 50%, +$2,536 (4.8%) | 27.5%, +$712 (1.4%) | 15%, +$757 (1.5%) |
 
-- **A real bond helps even when it earns less.** At 1.00%, 0.8pp below the nominal bond, it still adds 1.4–1.7% of CE at a 4% withdrawal. A retiree who withdraws a fixed real amount needs an asset that holds its real value, more than one that pays more on average.
-- **At 4% the real return decides how much.** Each 0.5pp moves the best weight by about 10pp and CE by 1.5–2%.
-- **At 3% it hardly matters.** Any real bond recovers at least two-thirds of the $822 there is to gain.
-- **The two versions agree** within 1pp of equity and $207 of CE at 4%, and within $29 at 3% (where the weights differ by up to 16pp), so the rate cycle's timing is not a reason to avoid real bonds.
-- **Persistence matters somewhat.** With none (VR(10) 1, φ = 0), the simulated real bond holds 5.5–9pp less equity at 4% and 10.5–12pp less at 3%, and gains $57–596 more.
+- **A real bond helps even when it earns less.** At 1.00%, 0.8pp below the nominal bond, it still adds 1.3–1.4% of CE at a 4% withdrawal. A retiree who withdraws a fixed real amount needs an asset that holds its real value, more than one that pays more on average.
+- **At 4% the real return decides how much.** Each 0.5pp moves the best weight by about 10pp and CE by 1.3–2%.
+- **At 3% it hardly matters.** Any real bond recovers at least 60% of the $822 there is to gain.
+- **The two versions agree** within 2pp of equity and $185 of CE at 4%, and within $56 at 3% (where the weights differ by up to 13pp), so the rate cycle's timing is not a reason to avoid real bonds.
+- **Its own persistence matters somewhat.** With none in the unshared part (φ = 0, VR(10) 1.36), the portfolio holds 2–5.5pp less equity at 4% and 6.5–7.5pp less at 3%, and gains $45–316 more.
 - **A glide path adds under 1% of CE** over the best constant weight in every case.
-- **Precision.** Simulated-real-bond figures average 10 simulated series, whose best weights differ by up to 10pp. CE figures have no standard errors.
+- **Precision.** Simulated-real-bond figures average 10 simulated series, whose best weights differ by up to 15pp. CE figures have no standard errors.
 
-**Over the whole life,** the default household still saves at 100% equity with either 1.50% real bond, then holds 50% at 65 and climbs back to 100% by 85–90. That path adds 2.6–3.4% of CE over a constant 100%. With a real bond, historical sequences therefore give the same advice as iid.
+**Over the whole life,** the default household still saves at 100% equity with either 1.50% real bond, then holds 55–60% at 65 and climbs back to 90–100% by 85–90. That path adds 2.3–2.7% of CE over a constant 100%. With a real bond, historical sequences therefore give the same advice as iid.
 
 ### 4d. Mixing nominal and real bonds
 
@@ -652,24 +654,24 @@ The bond sleeve (the non-equity part of the portfolio) holds a share s in the si
 | Real share s     | 4%: full history | 4%: 1990–2020 | 3%: full history | 3%: 1990–2020 |
 | ---------------- | ---------------- | ------------- | ---------------- | ------------- |
 | 0 (nominal only) | 90%, $53.4k      | 40%, $59.0k   | 70%, $49.2k      | 40%, $50.0k   |
-| 0.25             | 70%, $53.8k      | 40%, $58.9k   | 50%, $49.4k      | 40%, $50.0k   |
-| 0.5              | 60%, $54.4k      | 50%, $58.2k   | 30%, $49.7k      | 30%, $50.0k   |
-| 0.75             | 60%, $54.8k      | 60%, $57.6k   | 30%, $49.8k      | 50%, $50.0k   |
-| 1 (real only)    | 60%, $55.0k      | 70%, $57.0k   | 40%, $49.8k      | 70%, $50.0k   |
+| 0.25             | 80%, $53.7k      | 40%, $58.6k   | 50%, $49.4k      | 50%, $50.0k   |
+| 0.5              | 60%, $54.1k      | 50%, $58.0k   | 30%, $49.6k      | 40%, $50.0k   |
+| 0.75             | 60%, $54.5k      | 60%, $57.5k   | 30%, $49.7k      | 50%, $50.0k   |
+| 1 (real only)    | 60%, $54.7k      | 70%, $57.0k   | 30%, $49.8k      | 60%, $50.0k   |
 
-- **Over the full history, an all-real sleeve adds $1,604 (3.0% of CE)** at 4% and $626 (1.3%) at 3%.
-- **In 1990–2020 it costs $2,020 (3.4%)** at 4%, because nominal bonds did better then, and nothing at 3%.
-- **Half and half limits the loss either way.** At 4% it falls 1.3% short of the best sleeve over the full history and 1.4% short in 1990–2020. An all-nominal or all-real sleeve can fall about 3% short.
+- **Over the full history, an all-real sleeve adds $1,306 (2.4% of CE)** at 4% and $596 (1.2%) at 3%.
+- **In 1990–2020 it costs $2,015 (3.4%)** at 4%, because nominal bonds did better then, and nothing at 3%.
+- **Half and half limits the loss either way.** At 4% it falls 1.2% short of the best sleeve over the full history and 1.7% short in 1990–2020. An all-nominal sleeve can fall 2.4% short, and an all-real one 3.4%.
 
 **Not knowing the regime.** Suppose the future is either the full history or 1990–2020, with unknown odds. A weight's **maximum regret** is the most it can fall short of the best weight for the true odds, as a percentage of the best CE with the same sleeve. For each sleeve, the weight with the smallest maximum regret:
 
 | Bond sleeve  | 4%: weight (max regret) | 3%: weight (max regret) |
 | ------------ | ----------------------- | ----------------------- |
 | Nominal only | 60% (1.29%)             | 70% (0.01%)             |
-| Half real    | 50% (0.12%)             | 30% (0.00%)             |
-| All real     | 60% (0.28%)             | 40% (0.05%)             |
+| Half real    | 60% (0.18%)             | 30% (0.00%)             |
+| All real     | 70% (0.16%)             | 40% (0.02%)             |
 
-With some real bonds, one weight (50–60% at a 4% withdrawal) is close to best in both regimes. With nominal bonds only, the two regimes want very different weights (90% and 40%). It makes almost no difference whether each simulated path keeps one regime or switches regime about every 30 years.
+With some real bonds, one weight (about 60% at a 4% withdrawal) is close to best in both regimes. With nominal bonds only, the two regimes want very different weights (90% and 40%). It makes almost no difference whether each simulated path keeps one regime or switches regime about every 30 years.
 
 **US versus Canadian inflation.** A real bond linked to US CPI only partly hedges Canadian inflation. `--sections cpi-basis` measures the **hedged share** as 1 − Var(US − CA) / Var(CA) on cumulative log inflation:
 
@@ -682,7 +684,7 @@ With some real bonds, one weight (50–60% at a 4% withdrawal) is close to best 
 
 Where inflation mattered, US-linked bonds hedged about 90% of Canadian 10-year inflation. The 1990–2020 share is low because Canadian inflation barely moved, leaving little to hedge.
 
-**Verdict.** Real bonds are insurance against inflation regimes, not a free gain. At the 1.50% base and a 4% withdrawal they add about 3% of CE over the full history and cost about 3% in 1990–2020. A mix makes sense because the two bonds fail in different crises: nominal bonds in the inflations of §4a, real bonds when real yields jump, as in 2022 (they also lagged nominal bonds in the 2008 deflation scare). The mixes were run at 1.50% only, and the 2.64% market yield is untested.
+**Verdict.** Real bonds are insurance against inflation regimes, not a free gain. At the 1.50% base and a 4% withdrawal they add about 2.5% of CE over the full history and cost about 3.5% in 1990–2020. A mix makes sense because the two bonds fail in different crises: nominal bonds in the inflations of §4a, real bonds when real yields jump, as in 2022 (they also lagged nominal bonds in the 2008 deflation scare). The mixes were run at 1.50% only, and the 2.64% market yield is untested.
 
 ---
 
@@ -742,8 +744,8 @@ ACO uses Global Financial Data rather than JST, but the two cover largely the sa
 - **Sequencing is assumed independent of the return level.** Forward-block applies history's crash-and-recovery patterns to a lower forward equity premium. If those patterns came partly from history's higher returns, forward-block overstates them.
 - **One equity asset, two-asset menu.** No domestic/international split. ACO's optimum holds about two-thirds in international stocks, which diversify the household's own market.
 - **iid bonds** have a fixed 0.30 stock correlation (about history's 0.29) and no inflation risk or persistence (bond-friendly). The app's bond VR(10) adds persistence, not the timing of inflation losses.
-- **Real-bond inputs are assumptions, not estimates.** The real returns (1.00%, the 1.50% base, 2.00%) are chosen and sit below the 5-year TIPS yield of 2.64% (12 Nov 2026). The base's 0.3pp gap to the nominal bond is a judgment, not a measured premium. Volatility (5.5%) and correlation with stocks (0.30) are held fixed. Persistence φ = 0.30 is a choice too: VTIP's short history gives φ ≈ 0.13 with a standard error of 0.27. Fees and hedging costs enter only through the chosen return, the ~3-month indexation lag is not modelled, and a 0–5 year fund's yield will differ from the 5-year point.
-- **Neither real bond is real history.** The simulated one is linked to stocks only by a fixed correlation, so its bad years land with stocks' only as often as that correlation implies, and over decades it moves with them less than history's bonds did (10-year correlation 0.21 against 0.42). The real-bond proxy keeps that timing but is built from nominal yields. Real bonds have no history in the crises of §4a. Since then they have fallen with stocks when real yields jumped (2022) and lagged nominal bonds in a deflation scare (2008). Indexation itself can fail when a government under stress understates its CPI, as Argentina's did in 2007–15.
+- **Real-bond inputs are assumptions, not estimates.** The real returns (1.00%, the 1.50% base, 2.00%) are chosen and sit below the 5-year TIPS yield of 2.64% (12 Nov 2026). The base's 0.3pp gap to the nominal bond is a judgment, not a measured premium. Volatility (5.5%), the correlation with stocks (0.30) and the link to nominal bonds (0.65) are held fixed. The link is measured on 22 years (2004–2025) that hold one inflation shock, and it was tighter after 2021 (about 0.95). Persistence φ = 0.30 is a choice too: VTIP's short history gives φ ≈ 0.13 with a standard error of 0.27. Fees and hedging costs enter only through the chosen return, the ~3-month indexation lag is not modelled, and a 0–5 year fund's yield will differ from the 5-year point.
+- **Neither real bond is real history.** The simulated one follows stocks and nominal bonds only through fixed correlations, so its worst years land with stocks' less often than the nominal bond's did (20% against 37%), and over decades it moves with them slightly less (10-year correlation 0.37 against 0.42). The real-bond proxy keeps that timing but is built from nominal yields. Real bonds have no history in the crises of §4a. Since then they have fallen with stocks when real yields jumped (2022) and lagged nominal bonds in a deflation scare (2008). Indexation itself can fail when a government under stress understates its CPI, as Argentina's did in 2007–15.
 - **Seed spread.** Simulated bonds are averaged over 10 series (seeds 1–10). Best-weight spreads are reported; CE standard errors are not computed.
 - **One day sets the income.** The first withdrawal depends on the balance on the day of retirement, so a crash the year before lowers income for good. Real households can delay retirement or adjust, which the model does not credit.
 - **Fixed horizon, no mortality weighting, bequest optional and off by default, fixed contributions, no wage risk, no taxes or fees, annual rebalancing, discrete grid.** Read the direction and rough size, not basis points.
@@ -803,5 +805,6 @@ Historical modes download JST R6 to the gitignored `analysis/.data/` on first us
 - Jordà, Knoll, Kuvshinov, Schularick & Taylor (2019) — "[The Rate of Return on Everything, 1870–2015](https://doi.org/10.1093/qje/qjz012)", _QJE_ 134(3). This note uses the [JST Macrohistory Database](https://www.macrohistory.net/database/) R6, which extends the series to 2020.
 - VTIP annual returns — [Vanguard's published annual total returns](https://investor.vanguard.com/investment-products/etfs/profile/vtip).
 - FRED, 5-Year Treasury Inflation-Indexed Security, constant maturity (DFII5), [fred.stlouisfed.org/series/DFII5](https://fred.stlouisfed.org/series/DFII5): 2.64% on 12 Nov 2026, accessed 16 Nov 2026.
+- FRED, constant-maturity 5- and 10-year yields on TIPS ([DFII5](https://fred.stlouisfed.org/series/DFII5), [DFII10](https://fred.stlouisfed.org/series/DFII10)) and Treasuries ([DGS5](https://fred.stlouisfed.org/series/DGS5), [DGS10](https://fred.stlouisfed.org/series/DGS10)), their monthly averages (FII5, FII10, GS5, GS10), and CPI ([CPIAUCNS](https://fred.stlouisfed.org/series/CPIAUCNS)), accessed 27 Dec 2026. Used for the link to nominal bonds in §4c: each month's return is the price change of a par bond plus interest.
 - Lo & MacKinlay (1988) — "[Stock Market Prices Do Not Follow Random Walks: Evidence from a Simple Specification Test](https://doi.org/10.1093/rfs/1.1.41)", _Review of Financial Studies_ 1(1) (the variance-ratio test).
 - Politis & Romano (1994) — "[The Stationary Bootstrap](https://doi.org/10.1080/01621459.1994.10476870)", _JASA_ 89(428).
