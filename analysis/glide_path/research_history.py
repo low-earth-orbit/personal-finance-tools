@@ -22,6 +22,7 @@ Sections (choose with --sections; default all):
   sleeve-blend: fixed nominal/real bond sleeve — CE by real share and equity weight, per regime
   era-seq : 1990-2020 vs full history under block vs iid draws of the same years
   regime-mix: constant-weight regret when the 1990-2020 regime holds with probability p
+  episodes: what an all-real sleeve gains with the world wars and the 1970s left out
   cpi-basis: how well US CPI (XSTH's index) tracks Canadian CPI, by era and horizon
   gic-ladder: three-leg sleeve — synthetic short TIPS (XSTH), nominal bonds (ZGB), 5y GIC ladder
   regret  : CE regret of constant weights and the iid recommended glide across historical cuts
@@ -35,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 
 import numpy as np
 
@@ -838,6 +840,62 @@ def run_regime_mix(args):
                     print(f"  {w:>5}% " + " ".join(f"{r:>6.2f}" for r in reg) + f"  {max(reg):>5.2f}")
 
 
+# World wars with their aftermath, and the 1970s inflation: the years most of §4's case rests on.
+WAR_YEARS = _parse_windows(DISASTER_YEARS)
+INFLATION_YEARS = [(1970, 1982)]
+EPISODE_CUTS = {
+    "full 1871-2020": [],
+    "without the wars": WAR_YEARS,
+    "without 1970-1982": INFLATION_YEARS,
+    "without either": WAR_YEARS + INFLATION_YEARS,
+    "without either, pre-1990": WAR_YEARS + INFLATION_YEARS + [(1990, 2020)],
+    "1990-2020": POST_1990,
+}
+
+
+def _episode_task(task):
+    """Constant-weight CE per bond leg on one history cut. Seed None: the nominal bond and the
+    real-bond proxy; otherwise the simulated real bond at two stock correlations."""
+    args, cut, seed = task
+    hist, nominal = _regime(exclude_years=EPISODE_CUTS[cut] or None)
+    mean, vol, phi, corr = REAL_LEG_PARAMS["base 1.50%"]
+    if seed is None:
+        legs = {"nominal": hist.fixed_income, "proxy": J._affine_to_target(nominal, mean, vol)}
+    else:
+        nominal_corr = float(np.corrcoef(hist.equity, hist.fixed_income)[0, 1])
+        legs = {name: real_leg(hist, mean, vol, phi, c, seed=seed, link=REAL_NOMINAL_LINK,
+                               nominal=nominal)
+                for name, c in (("simulated", corr), ("simulated, nominal corr", nominal_corr))}
+    return {name: _constant_ce(args, replace(hist, fixed_income=leg)) for name, leg in legs.items()}
+
+
+def run_episodes(args):
+    """Gain of an all-real over an all-nominal bond sleeve, each at its best constant weight, with
+    the wars and the 1970s left out. Every cut is rescaled to the same forward anchors, so cuts
+    differ in pattern, not in average return. Removing years also cuts long bad runs short."""
+    print("\n" + "=" * 100)
+    print("EPISODES  (CE gain of an all-real 1.50% sleeve over all-nominal; best constant weights)")
+    print("=" * 100)
+    print(f"  {'history':<26}{'VR10':>6}{'corr':>6}{'nominal CE':>18}"
+          f"{'simulated':>16}{'at nominal corr':>18}{'proxy':>16}")
+    tasks = [(args, cut, seed) for cut in EPISODE_CUTS for seed in (None, *LEG_SEEDS)]
+    with ProcessPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(_episode_task, tasks))
+    for cut, years in EPISODE_CUTS.items():
+        hist = _forward_rescaled(exclude_years=years or None)
+        fixed, *seeded = [r for t, r in zip(tasks, results) if t[1] == cut]
+        ces = dict(fixed)
+        for name in seeded[0]:
+            ces[name] = {w: float(np.mean([r[name][w] for r in seeded])) for w in CONSTANT_WEIGHTS}
+        best = {name: max(ce, key=ce.get) for name, ce in ces.items()}
+        base = ces["nominal"][best["nominal"]]
+        cells = "".join(f"{f'{100 * (ces[n][best[n]] / base - 1):+.1f}% ({best[n]}%)':>{width}}"
+                        for n, width in (("simulated", 16), ("simulated, nominal corr", 18), ("proxy", 16)))
+        nominal_cell = f"${base:,.0f} ({best['nominal']}%)"
+        print(f"  {cut:<26}{J.variance_ratio(hist.fixed_income, 10, hist.segment_ids):>6.2f}"
+              f"{np.corrcoef(hist.equity, hist.fixed_income)[0, 1]:>6.2f}{nominal_cell:>18}{cells}")
+
+
 def run_cpi_basis(args):
     """How well US CPI (XSTH's index) tracks Canadian CPI, by era and horizon.
 
@@ -1122,6 +1180,7 @@ SECTIONS = {
     "sleeve-blend": run_sleeve_blend,
     "era-seq": run_era_sequencing,
     "regime-mix": run_regime_mix,
+    "episodes": run_episodes,
     "cpi-basis": run_cpi_basis,
     "gic-ladder": run_gic_ladder,
 }

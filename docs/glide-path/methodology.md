@@ -660,7 +660,7 @@ The bond sleeve (the non-equity part of the portfolio) holds a share s in the si
 | 1 (real only)    | 60%, $54.7k      | 70%, $57.0k   | 30%, $49.8k      | 60%, $50.0k   |
 
 - **Over the full history, an all-real sleeve adds $1,306 (2.4% of CE)** at 4% and $596 (1.2%) at 3%.
-- **In 1990–2020 it costs $2,015 (3.4%)** at 4%, because nominal bonds did better then, and nothing at 3%.
+- **In 1990–2020 it costs $2,015 (3.4%)** at 4%, because nominal bonds did better then, and nothing at 3%. The 3.4% is probably too high: the simulated real bond keeps its 0.30 correlation with stocks, while the nominal bond's was 0.06 in those years. With the nominal bond's correlation the cost is 2.4%, and with the real-bond proxy 1.6%.
 - **Half and half limits the loss either way.** At 4% it falls 1.2% short of the best sleeve over the full history and 1.7% short in 1990–2020. An all-nominal sleeve can fall 2.4% short, and an all-real one 3.4%.
 
 **Not knowing the regime.** Suppose the future is either the full history or 1990–2020, with unknown odds. A weight's **maximum regret** is the most it can fall short of the best weight for the true odds, as a percentage of the best CE with the same sleeve. For each sleeve, the weight with the smallest maximum regret:
@@ -673,6 +673,21 @@ The bond sleeve (the non-equity part of the portfolio) holds a share s in the si
 
 With some real bonds, one weight (about 60% at a 4% withdrawal) is close to best in both regimes. With nominal bonds only, the two regimes want very different weights (90% and 40%). It makes almost no difference whether each simulated path keeps one regime or switches regime about every 30 years.
 
+**Without the wars and the 1970s.** Real bonds gain almost nothing outside a few episodes. The table drops the world wars with their aftermath (1914–1923 and 1939–1948), the 1970s inflation (1970–1982), or both, and gives the CE gain of an all-real sleeve over an all-nominal one at a 4% withdrawal (`--sections episodes`). The second simulated column gives the real bond the nominal bond's correlation with stocks in that sample instead of 0.30.
+
+| History used | Nominal bond: VR(10) / correlation with stocks | Simulated real bond | Simulated, nominal bond's stock correlation | Real-bond proxy |
+| --- | --- | --- | --- | --- |
+| Full, 1871–2020 | 2.66 / 0.29 | +2.4% | +2.5% | +2.7% |
+| Without the wars | 2.06 / 0.28 | +1.4% | +1.6% | +2.4% |
+| Without 1970–1982 | 2.77 / 0.27 | +2.1% | +2.3% | +2.4% |
+| **Without either** | 1.42 / 0.22 | +0.1% | +0.4% | +0.5% |
+| Without either, before 1990 only | 1.72 / 0.31 | +0.5% | +0.5% | +0.6% |
+| **1990–2020** | 0.58 / 0.06 | −3.4% | −2.4% | −1.6% |
+
+- **In earlier calm years real bonds roughly broke even.** In 1990–2020 they cost money, because nominal bonds then made up their bad years and barely moved with stocks. Quiet inflation alone does not explain that period's result.
+- **At a 3% withdrawal** the gain without either is 0.3–0.4%, and nothing in 1990–2020.
+- **Limits.** Every row is rescaled to the same average returns, so the rows differ only in pattern. Dropping years also cuts long bad runs short, which may understate the gain in what is left.
+
 **US versus Canadian inflation.** A real bond linked to US CPI only partly hedges Canadian inflation. `--sections cpi-basis` measures the **hedged share** as 1 − Var(US − CA) / Var(CA) on cumulative log inflation:
 
 | Era            | 1y  | 5y  | 10y | Canadian 10y inflation s.d. |
@@ -684,7 +699,7 @@ With some real bonds, one weight (about 60% at a 4% withdrawal) is close to best
 
 Where inflation mattered, US-linked bonds hedged about 90% of Canadian 10-year inflation. The 1990–2020 share is low because Canadian inflation barely moved, leaving little to hedge.
 
-**Verdict.** Real bonds are insurance against inflation regimes, not a free gain. At the 1.50% base and a 4% withdrawal they add about 2.5% of CE over the full history and cost about 3.5% in 1990–2020. A mix makes sense because the two bonds fail in different crises: nominal bonds in the inflations of §4a, real bonds when real yields jump, as in 2022 (they also lagged nominal bonds in the 2008 deflation scare). The mixes were run at 1.50% only, and the 2.64% market yield is untested.
+**Verdict.** Real bonds are insurance against inflation regimes, not a free gain. At the 1.50% base and a 4% withdrawal they add about 2.5% of CE over the full history, almost all of it from the world wars and the 1970s, and cost 1.6–3.4% in 1990–2020. A mix makes sense because the two bonds fail in different crises: nominal bonds in the inflations of §4a, real bonds when real yields jump, as in 2022 (they also lagged nominal bonds in the 2008 deflation scare). The mixes were run at 1.50% only, and the 2.64% market yield is untested.
 
 ---
 
@@ -775,7 +790,7 @@ Where each result comes from (`research_history` sections are passed as `--secti
 | §3d | `regret` |
 | §4a, §4c | `real-leg` (both withdrawal rates; 10 simulated series). The whole-life check in §4c calls `_solve_with_bond` with `APP_HOUSEHOLD` |
 | §4b | `bond-decomp`, `bills-block` |
-| §4d | `sleeve-blend`, `regime-mix`, `cpi-basis` |
+| §4d | `sleeve-blend`, `regime-mix`, `episodes`, `cpi-basis` |
 
 ```bash
 python3 -m analysis.glide_path.research               # §2a–§2e tables + figures (~5 min)
@@ -785,7 +800,7 @@ python3 -m analysis.glide_path.research_history --sections gamma matrix channels
     --accum 40 --savings 0 --contrib 10000 --paths 8000
 # Retirement only ($1M at 65, 4%), the script's default household; add --withdrawal-rate 0.03 for 3%
 python3 -m analysis.glide_path.research_history --sections matrix blocks channels regret era-seq \
-    bills-block sleeve-blend regime-mix
+    bills-block sleeve-blend regime-mix episodes
 python3 -m analysis.glide_path.research_history --sections real-leg   # both rates, 10 seeds in parallel
 python3 -m analysis.glide_path.research_history --sections vr bond-decomp cpi-basis   # history only, no household
 python3 -m analysis.glide_path.doc_figures  # variance-ratio, block-bootstrap and bond-persistence SVGs (light and dark)
