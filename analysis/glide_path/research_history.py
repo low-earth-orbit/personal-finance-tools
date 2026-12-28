@@ -22,6 +22,7 @@ Sections (choose with --sections; default all):
   sleeve-blend: fixed nominal/real bond sleeve — CE by real share and equity weight, per regime
   era-seq : 1990-2020 vs full history under block vs iid draws of the same years
   regime-mix: constant-weight regret when the 1990-2020 regime holds with probability p
+  episodes: what an all-real sleeve gains with the world wars and the 1970s left out
   cpi-basis: how well US CPI (XSTH's index) tracks Canadian CPI, by era and horizon
   gic-ladder: three-leg sleeve — synthetic short TIPS (XSTH), nominal bonds (ZGB), 5y GIC ladder
   regret  : CE regret of constant weights and the iid recommended glide across historical cuts
@@ -35,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 
 import numpy as np
 
@@ -540,12 +542,17 @@ def run_bills_block(args):
     print(summary_row("bills (iid, VR=1 — for contrast)", rec_iid))
 
 
-def real_leg(hist, mean, vol, phi, corr, seed=7):
+def real_leg(hist, mean, vol, phi, corr, seed=7, *, link=0.0, nominal=None):
     """Synthetic real-asset return series aligned row-for-row with ``hist``.
 
     A standardized AR(1) (restarted at each country segment) is mixed with the standardized
     equity series to hit the target equity correlation, then affine-mapped to the exact target
-    mean/vol. Block-sampling it jointly with equity keeps both the correlation and persistence."""
+    mean/vol. Block-sampling it jointly with equity keeps both the correlation and persistence.
+
+    ``nominal`` (row-aligned nominal bond returns before inflation, from ``real_bond_proxy``)
+    adds a second target: a correlation of ``link`` with that series. Real and nominal bonds
+    share moves in real yields, not the nominal bond's inflation losses, so the link is to the
+    return without them. ``phi`` then sets the persistence of the unshared part only."""
     n = hist.observations
     seg = hist.segment_ids if hist.segment_ids is not None else np.zeros(n, dtype=int)
     z_eq = (hist.equity - hist.equity.mean()) / hist.equity.std()
@@ -558,7 +565,14 @@ def real_leg(hist, mean, vol, phi, corr, seed=7):
         else:
             x = phi * x + rng.standard_normal() * np.sqrt(1 - phi * phi)
         ar[i] = x
-    mixed = corr * z_eq + np.sqrt(1 - corr * corr) * ar
+    if nominal is None:
+        mixed = corr * z_eq + np.sqrt(1 - corr * corr) * ar
+    else:
+        z_nom = (nominal - nominal.mean()) / nominal.std()
+        shared = float(np.mean(z_eq * z_nom))
+        targets = np.array([corr, link])
+        loads = np.linalg.solve([[1.0, shared], [shared, 1.0]], targets)
+        mixed = loads[0] * z_eq + loads[1] * z_nom + np.sqrt(1 - loads @ targets) * ar
     return J._affine_to_target(mixed, mean, vol)
 
 
@@ -662,6 +676,10 @@ def run_withdrawal(args):
 # bond CMA's 1.81% real: a small inflation risk premium and a Canadian investor's costs.
 POST_1990 = [(1871, 1989)]
 REAL_VOL, REAL_CORR = 0.055, 0.30  # the nominal CMA's volatility and equity correlation
+# Correlation of a real bond's real return with a nominal bond's return before inflation. From
+# constant-maturity 5- and 10-year TIPS and Treasuries (FRED), calendar years 2004-2025: 0.64-0.65.
+REAL_NOMINAL_LINK = 0.65
+SHORT_TIPS_LINK = 0.53  # 5-year TIPS against the 10-year Treasury on the same data: 0.52-0.55
 REAL_LEG_PARAMS = {"base 1.50%": (0.015, REAL_VOL, 0.30, REAL_CORR)}
 LEG_SEEDS = tuple(range(1, 11))
 SLEEVE_SHARES = (0.0, 0.25, 0.5, 0.75, 1.0)
@@ -677,9 +695,16 @@ def _forward_rescaled(**load_kwargs):
     )
 
 
-def _blended(hist, share, variant, seed=7):
+def _regime(**load_kwargs):
+    """A forward-rescaled history and its row-aligned nominal bond returns before inflation."""
+    return _forward_rescaled(**load_kwargs), real_bond_proxy(**load_kwargs)
+
+
+def _blended(regime, share, variant, seed=7):
     """History whose non-equity leg is (1 - share) nominal bonds + share synthetic real asset."""
-    real = real_leg(hist, *REAL_LEG_PARAMS[variant], seed=seed)
+    hist, nominal = regime
+    real = real_leg(hist, *REAL_LEG_PARAMS[variant], seed=seed, link=REAL_NOMINAL_LINK,
+                    nominal=nominal)
     return J.ReturnHistory(years=hist.years, equity=hist.equity,
                            fixed_income=(1 - share) * hist.fixed_income + share * real,
                            label=f"{variant} s={share:g}", country_count=hist.country_count,
@@ -714,10 +739,10 @@ def run_era_sequencing(args):
             print(f"  {label:<15} corr {corr:+.2f} {mode:<17} best {best:>3}%  {cells}")
 
 
-def _mean_ce(args, hist, share, variant):
+def _mean_ce(args, regime, share, variant):
     """Constant-weight CE averaged over the real leg's path seeds (a nominal-only row needs one)."""
     seeds = LEG_SEEDS if share > 0 else LEG_SEEDS[:1]
-    ces = [_constant_ce(args, _blended(hist, share, variant, seed=s)) for s in seeds]
+    ces = [_constant_ce(args, _blended(regime, share, variant, seed=s)) for s in seeds]
     return {w: float(np.mean([c[w] for c in ces])) for w in CONSTANT_WEIGHTS}
 
 
@@ -726,18 +751,17 @@ def run_sleeve_blend(args):
 
     Both histories are rescaled to the same forward anchors, so the regimes differ only in
     volatility, correlation and sequencing. The real leg is generated per history."""
-    regimes = {"full 1871-2020": _forward_rescaled(),
-               "1990-2020": _forward_rescaled(exclude_years=POST_1990)}
+    regimes = {"full 1871-2020": _regime(), "1990-2020": _regime(exclude_years=POST_1990)}
     print("\n" + "=" * 100)
     print("SLEEVE BLEND  (non-equity leg = (1-s) nominal bonds + s synthetic real asset; constant-$)")
     print("  cells: CE income $k per constant equity weight; best = best weight on that row")
     print("=" * 100)
     for variant in REAL_LEG_PARAMS:
-        for regime, hist in regimes.items():
-            print(f"\n  {variant} real leg, {regime}")
+        for label, regime in regimes.items():
+            print(f"\n  {variant} real leg, {label}")
             print(f"  {'s':>5} " + " ".join(f"{w:>6}%" for w in CONSTANT_WEIGHTS) + "    best")
             for share in SLEEVE_SHARES:
-                ce = _mean_ce(args, hist, share, variant)
+                ce = _mean_ce(args, regime, share, variant)
                 best = max(ce, key=ce.get)
                 print(f"  {share:>5.2f} " + " ".join(f"{ce[w] / 1e3:>7.1f}" for w in CONSTANT_WEIGHTS)
                       + f"    {best}% (${ce[best]:,.0f})")
@@ -791,7 +815,8 @@ def run_regime_mix(args):
     The history stacks the full sample and the 1990-2020 cut (both forward-rescaled); each path
     draws its regime once (or switches with a 30-year mean regime length). Regret is the best
     constant CE at that p minus the weight's CE, in % of the best."""
-    full, recent = _forward_rescaled(), _forward_rescaled(exclude_years=POST_1990)
+    full, recent = _regime(), _regime(exclude_years=POST_1990)
+    n_full = full[0].observations
     probs = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
     print("\n" + "=" * 100)
     print("REGIME MIXTURE  (p = probability the 1990-2020 regime holds; regret % of that p's best CE)")
@@ -804,7 +829,7 @@ def run_regime_mix(args):
                 curves = {p: {w: 0.0 for w in CONSTANT_WEIGHTS} for p in probs}
                 for stacked in stacks:
                     for p in probs:
-                        ce = _constant_ce(args, stacked, mixture_sampler(full.observations, p, switch))
+                        ce = _constant_ce(args, stacked, mixture_sampler(n_full, p, switch))
                         for w in CONSTANT_WEIGHTS:
                             curves[p][w] += ce[w] / len(stacks)
                 tag = "fixed per path" if switch is None else f"switch ~{switch}y"
@@ -813,6 +838,62 @@ def run_regime_mix(args):
                 for w in CONSTANT_WEIGHTS:
                     reg = [100 * (1 - curves[p][w] / max(curves[p].values())) for p in probs]
                     print(f"  {w:>5}% " + " ".join(f"{r:>6.2f}" for r in reg) + f"  {max(reg):>5.2f}")
+
+
+# World wars with their aftermath, and the 1970s inflation: the years most of §4's case rests on.
+WAR_YEARS = _parse_windows(DISASTER_YEARS)
+INFLATION_YEARS = [(1970, 1982)]
+EPISODE_CUTS = {
+    "full 1871-2020": [],
+    "without the wars": WAR_YEARS,
+    "without 1970-1982": INFLATION_YEARS,
+    "without either": WAR_YEARS + INFLATION_YEARS,
+    "without either, pre-1990": WAR_YEARS + INFLATION_YEARS + [(1990, 2020)],
+    "1990-2020": POST_1990,
+}
+
+
+def _episode_task(task):
+    """Constant-weight CE per bond leg on one history cut. Seed None: the nominal bond and the
+    real-bond proxy; otherwise the simulated real bond at two stock correlations."""
+    args, cut, seed = task
+    hist, nominal = _regime(exclude_years=EPISODE_CUTS[cut] or None)
+    mean, vol, phi, corr = REAL_LEG_PARAMS["base 1.50%"]
+    if seed is None:
+        legs = {"nominal": hist.fixed_income, "proxy": J._affine_to_target(nominal, mean, vol)}
+    else:
+        nominal_corr = float(np.corrcoef(hist.equity, hist.fixed_income)[0, 1])
+        legs = {name: real_leg(hist, mean, vol, phi, c, seed=seed, link=REAL_NOMINAL_LINK,
+                               nominal=nominal)
+                for name, c in (("simulated", corr), ("simulated, nominal corr", nominal_corr))}
+    return {name: _constant_ce(args, replace(hist, fixed_income=leg)) for name, leg in legs.items()}
+
+
+def run_episodes(args):
+    """Gain of an all-real over an all-nominal bond sleeve, each at its best constant weight, with
+    the wars and the 1970s left out. Every cut is rescaled to the same forward anchors, so cuts
+    differ in pattern, not in average return. Removing years also cuts long bad runs short."""
+    print("\n" + "=" * 100)
+    print("EPISODES  (CE gain of an all-real 1.50% sleeve over all-nominal; best constant weights)")
+    print("=" * 100)
+    print(f"  {'history':<26}{'VR10':>6}{'corr':>6}{'nominal CE':>18}"
+          f"{'simulated':>16}{'at nominal corr':>18}{'proxy':>16}")
+    tasks = [(args, cut, seed) for cut in EPISODE_CUTS for seed in (None, *LEG_SEEDS)]
+    with ProcessPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(_episode_task, tasks))
+    for cut, years in EPISODE_CUTS.items():
+        hist = _forward_rescaled(exclude_years=years or None)
+        fixed, *seeded = [r for t, r in zip(tasks, results) if t[1] == cut]
+        ces = dict(fixed)
+        for name in seeded[0]:
+            ces[name] = {w: float(np.mean([r[name][w] for r in seeded])) for w in CONSTANT_WEIGHTS}
+        best = {name: max(ce, key=ce.get) for name, ce in ces.items()}
+        base = ces["nominal"][best["nominal"]]
+        cells = "".join(f"{f'{100 * (ces[n][best[n]] / base - 1):+.1f}% ({best[n]}%)':>{width}}"
+                        for n, width in (("simulated", 16), ("simulated, nominal corr", 18), ("proxy", 16)))
+        nominal_cell = f"${base:,.0f} ({best['nominal']}%)"
+        print(f"  {cut:<26}{J.variance_ratio(hist.fixed_income, 10, hist.segment_ids):>6.2f}"
+              f"{np.corrcoef(hist.equity, hist.fixed_income)[0, 1]:>6.2f}{nominal_cell:>18}{cells}")
 
 
 def run_cpi_basis(args):
@@ -872,7 +953,8 @@ def _ladder_panel():
         inflation = sub["cpi"].pct_change(fill_method=None)
         rung = (sub["stir"] + sub["ltrate"]) / 200.0
         sub["ladder"] = (1 + rung.shift(1).rolling(5).mean()) / (1 + inflation) - 1
-        merged = legs.merge(sub[["year", "ladder"]], on="year").dropna()
+        sub["before_inflation"] = sub["bond_tr"] / (1 + inflation)
+        merged = legs.merge(sub[["year", "ladder", "before_inflation"]], on="year").dropna()
         merged["country"] = country
         parts.append(merged)
     return pd.concat(parts, ignore_index=True)
@@ -883,8 +965,8 @@ def run_gic_ladder(args):
 
     Equity and bonds are rescaled to the forward anchors; the ladder keeps its own history,
     shifted to the given real mean with its volatility scaled by the same factor as bonds'.
-    The XSTH leg is a short-TIPS leg (1.00% real, 3.0% vol, phi 0.30, equity corr 0.29). Mixes
-    step by 25%; constant equity weights."""
+    The XSTH leg is a short-TIPS leg (1.00% real, 3.0% vol, phi 0.30, equity corr 0.29, linked to
+    the nominal bond's return before inflation). Mixes step by 25%; constant equity weights."""
     eq_m, eq_v, bd_m, bd_v = forward_anchors(CMA_CURVE, 2.1, True)
     panel = _ladder_panel()
     print("\n" + "=" * 100)
@@ -902,7 +984,9 @@ def run_gic_ladder(args):
             label_suffix="forward-CMA rescaled")
         ladder_raw = rows["ladder"].to_numpy(float)
         ladder_vol = bd_v * ladder_raw.std() / rows["fixed_income"].to_numpy(float).std()
-        tips = real_leg(hist, 0.010, 0.030, 0.30, 0.29)  # short-TIPS ETF: 3% vol, nominal-like corr
+        # short-TIPS ETF: 3% vol, nominal-like equity corr
+        tips = real_leg(hist, 0.010, 0.030, 0.30, 0.29, link=SHORT_TIPS_LINK,
+                        nominal=rows["before_inflation"].to_numpy(float))
         for gic_mean in (0.0125, 0.02):
             gic = J._affine_to_target(ladder_raw, gic_mean, ladder_vol)
             print(f"\n  {regime}, GIC {gic_mean * 100:.2f}% real / {ladder_vol * 100:.2f}% vol, "
@@ -976,15 +1060,16 @@ def _timing_stats(equity, bond, segments):
     return float(ze[worst2].mean()), float(both.mean() / 0.10), float(corr10)
 
 
-def real_bond_proxy():
-    """Historical real-bond proxy, row-aligned with the pooled history.
+def real_bond_proxy(**load_kwargs):
+    """Historical real-bond proxy, row-aligned with the pooled history of the same cut.
 
     The JST nominal bond's real return without its inflation term: (carry + price) / (1 + CPI).
     It keeps the rate cycle, rate-driven rallies and sovereign-stress years, and drops the
     erosion of the nominal claim. It is an approximation: carry still includes expected
     inflation and price still reacts to changes in it, and deflation no longer helps it."""
-    panel, _ = J.load_pooled_bond_components()
-    if not np.allclose(panel["fixed_income"].to_numpy(), J.load_pooled_country_returns().fixed_income):
+    panel, _ = J.load_pooled_bond_components(**load_kwargs)
+    if not np.allclose(panel["fixed_income"].to_numpy(),
+                       J.load_pooled_country_returns(**load_kwargs).fixed_income):
         raise AssertionError("bond components diverge from the pooled history")
     return (panel["carry"] + panel["price"]).to_numpy()
 
@@ -1011,8 +1096,8 @@ def _real_leg_task(task):
     seed, args = task
     hist = _forward_rescaled()
     _, _, bd_m, bd_v = forward_anchors(CMA_CURVE, 2.1, True)
+    proxy = real_bond_proxy()
     if seed is None:
-        proxy = real_bond_proxy()
         legs = {HISTORICAL_BOND: hist.fixed_income,
                 "real-bond proxy, nominal mean": J._affine_to_target(proxy, bd_m, bd_v)}
         legs.update({f"real-bond proxy {m * 100:.2f}%": J._affine_to_target(proxy, m, REAL_VOL)
@@ -1027,7 +1112,8 @@ def _real_leg_task(task):
             legs[label] = normal
             legs[mapped] = _shape_mapped(normal, hist.fixed_income)
         legs.update({f"simulated real {m * 100:.2f}%, phi {phi:.2f}":
-                     real_leg(hist, m, REAL_VOL, phi, REAL_CORR, seed=seed)
+                     real_leg(hist, m, REAL_VOL, phi, REAL_CORR, seed=seed,
+                              link=REAL_NOMINAL_LINK, nominal=proxy)
                      for m in REAL_GRID_MEANS for phi in REAL_GRID_PHIS})
     return {label: _leg_row(args, hist, series) for label, series in legs.items()}
 
@@ -1050,13 +1136,15 @@ def run_real_leg(args):
     """Real versus nominal bonds (methodology note §4a, §4c), at both withdrawal rates.
 
     Synthetic legs are an AR(1) at the given persistence, mixed with the rescaled equity to hit
-    the target correlation and affine-mapped to the target arithmetic mean and volatility; the
+    the target correlation and affine-mapped to the target arithmetic mean and volatility. The
+    simulated real bonds are also linked to the nominal bond's return before inflation. The
     "hist. returns" variants refill them, rank for rank, with the historical bond's own yearly
     returns. They are averaged over LEG_SEEDS path seeds. The historical rows (nominal bond and
     real-bond proxy) need no seed. All legs are block-sampled jointly with equity."""
     print("\n" + "=" * 100)
     print("REAL VS NOMINAL BONDS  (equity keeps historical sequencing; constant dollar, 30y retirement, 5y steps)")
     print(f"  synthetic legs: equity corr {REAL_CORR:.2f}, averaged over {len(LEG_SEEDS)} path seeds; "
+          f"real legs also {REAL_NOMINAL_LINK:.2f} with nominal bonds before inflation; "
           f"grid and proxy legs at {REAL_VOL * 100:.1f}% vol; means arithmetic, net of fees")
     print("  CE gain: best constant's CE minus the nominal historical bond's; glide: optimized glide's")
     print("  edge over its own best constant; corr10: correlation of 10-year sums with equity; eq|tail:")
@@ -1092,6 +1180,7 @@ SECTIONS = {
     "sleeve-blend": run_sleeve_blend,
     "era-seq": run_era_sequencing,
     "regime-mix": run_regime_mix,
+    "episodes": run_episodes,
     "cpi-basis": run_cpi_basis,
     "gic-ladder": run_gic_ladder,
 }
