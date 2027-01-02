@@ -1,5 +1,4 @@
-import type { TOOL_PATHS } from "@/utils/site";
-import { acbSections } from "./content/acb";
+import type { MethodologyToolPath } from "@/utils/site";
 import { allocatorSections } from "./content/allocator";
 import { expectedReturnSections } from "./content/expectedReturn";
 import { glidePathSections } from "./content/glidePath";
@@ -9,7 +8,7 @@ import { swrSections } from "./content/swr";
 import { withdrawalStrategiesSections } from "./content/withdrawalStrategies";
 import type { SectionDef } from "./parts";
 
-type ToolSlug = (typeof TOOL_PATHS)[number] extends `/${infer Slug}` ? Slug : never;
+type ToolSlug = MethodologyToolPath extends `/${infer Slug}` ? Slug : never;
 
 export interface MethodologyDoc {
   /** The tool's name, as on its own page. */
@@ -19,7 +18,7 @@ export interface MethodologyDoc {
   sections: () => SectionDef[];
 }
 
-/** Public methodology pages, one per tool; a tool without one fails the type check. */
+/** Public methodology pages, one per path in `METHODOLOGY_TOOL_PATHS`; a missing one fails the type check. */
 export const METHODOLOGY: Record<ToolSlug, MethodologyDoc> = {
   "rent-vs-buy": {
     title: "Rent vs Buy",
@@ -37,11 +36,6 @@ export const METHODOLOGY: Record<ToolSlug, MethodologyDoc> = {
     title: "Lifecycle Allocation",
     summary: "How the stock share at each age is chosen, and when a simpler mix does as well.",
     sections: glidePathSections,
-  },
-  acb: {
-    title: "ACB Calculator",
-    summary: "How the adjusted cost base of your holdings is built from brokerage files.",
-    sections: acbSections,
   },
   allocator: {
     title: "Where to Invest: TFSA, RRSP or Non-Reg?",

@@ -6,7 +6,7 @@ import { METHODOLOGY, METHODOLOGY_SLUGS } from "@/components/methodology/pages";
 import Footer from "@/components/shared/Footer";
 import Header from "@/components/shared/Header";
 
-const SUMMARY = "How each calculator works, in enough detail to reproduce its results yourself.";
+const SUMMARY = "How the calculators work, in enough detail to reproduce its results yourself.";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/methodology" },

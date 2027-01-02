@@ -94,7 +94,7 @@ No peer-review step: do not spawn reviewer/verifier subagents or second-opinion 
 
 Two versions, for two readers:
 
-- **Public pages** (`/methodology`, `/methodology/<tool>`; `src/components/methodology/content/`): for site visitors and AI assistants. Each must be enough to reproduce the tool without the code: inputs, formulas, constants, seeds, draw order and reference results. Defaults, limits and reference results are computed from the engines at build time; the prose and formulas are not. Never link the repo or mention its files there or anywhere else in the UI: the repo is private.
+- **Public pages** (`/methodology`, `/methodology/<tool>`; `src/components/methodology/content/`): for site visitors and AI assistants. Every tool but `/acb` has one, linked from the tool itself and not from the footer or home page. Each must be enough to reproduce the tool without the code: inputs, formulas, constants, seeds, draw order and reference results. Defaults, limits and reference results are computed from the engines at build time; the prose and formulas are not. Never link the repo or mention its files there or anywhere else in the UI: the repo is private.
 - **Developer notes** (`docs/`): design decisions, code pointers, research.
 
 **When an engine, default or assumption changes, update both.** Developer notes per tool:

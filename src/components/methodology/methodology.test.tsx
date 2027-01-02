@@ -2,17 +2,20 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import sitemap from "@/app/sitemap";
 import { JST_OBSERVATIONS, JST_SEG_LEN, JST_SEG_START } from "@/utils/jst/jstData";
-import { SITE_URL, TOOL_PATHS } from "@/utils/site";
+import { METHODOLOGY_TOOL_PATHS, SITE_URL } from "@/utils/site";
 import { METHODOLOGY, METHODOLOGY_SLUGS } from "./pages";
 import { HISTORY_RUNS } from "./shared";
 
 describe("methodology pages", () => {
-  it("has one for every tool, listed in the sitemap", () => {
-    expect(METHODOLOGY_SLUGS.map((slug) => `/${slug}`).sort()).toEqual([...TOOL_PATHS].sort());
+  it("has one for every tool but ACB, listed in the sitemap", () => {
+    expect(METHODOLOGY_SLUGS.map((slug) => `/${slug}`).sort()).toEqual(
+      [...METHODOLOGY_TOOL_PATHS].sort(),
+    );
     const urls = sitemap().map(({ url }) => url);
     for (const slug of METHODOLOGY_SLUGS) {
       expect(urls).toContain(`${SITE_URL}/methodology/${slug}`);
     }
+    expect(urls).not.toContain(`${SITE_URL}/methodology/acb`);
   });
 
   // The repository is private: a page that points to it, or needs it, is a dead end for readers.

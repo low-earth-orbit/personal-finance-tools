@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Header from "@/components/shared/Header";
-import MethodologyLink from "@/components/shared/MethodologyLink";
 import Footer from "@/components/shared/Footer";
 import AcbApp from "@/components/acb/AcbApp";
 
@@ -22,7 +21,6 @@ export default function AcbPage() {
       />
       <main>
         <AcbApp />
-        <MethodologyLink tool="/acb" />
       </main>
       <Footer />
     </>

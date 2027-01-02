@@ -2,10 +2,10 @@
 
 import { Anchor, Container, Text } from "@mantine/core";
 import Link from "next/link";
-import type { TOOL_PATHS } from "@/utils/site";
+import type { MethodologyToolPath } from "@/utils/site";
 
 /** Line under a tool's notes that leads to its public methodology page. */
-export default function MethodologyLink({ tool }: { tool: (typeof TOOL_PATHS)[number] }) {
+export default function MethodologyLink({ tool }: { tool: MethodologyToolPath }) {
   return (
     <Container size="xl" mt="lg">
       <Text size="sm" c="dimmed">
