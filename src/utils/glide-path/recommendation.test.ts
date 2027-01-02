@@ -40,12 +40,12 @@ describe("pickRecommendation", () => {
     expect(pick({})).toBe("constant");
   });
 
-  it("keeps the glide when it cuts shortfall by more than a point", () => {
-    expect(pick({ flatDepletion: 0.041 })).toBe("glide");
-    expect(pick({ flatDepletion: 0.04 })).toBe("constant");
-    // Exactly one point, although 0.1101 - 0.01 is above 0.1001 in floating point.
-    expect(pick({ depletion: 0.1001, flatDepletion: 0.1101 })).toBe("constant");
-    expect(pick({ depletion: 0.1001, flatDepletion: 0.1102 })).toBe("glide");
+  it("keeps the glide when it cuts shortfall by more than two points", () => {
+    expect(pick({ flatDepletion: 0.051 })).toBe("glide");
+    expect(pick({ flatDepletion: 0.05 })).toBe("constant");
+    // Exactly two points, at the 0.01-point precision of a result.
+    expect(pick({ depletion: 0.1001, flatDepletion: 0.1201 })).toBe("constant");
+    expect(pick({ depletion: 0.1001, flatDepletion: 0.1202 })).toBe("glide");
   });
 
   it("puts the CE threshold at 1%", () => {
@@ -74,7 +74,7 @@ describe("pickRecommendation", () => {
       expect(pick({ flatCeIncome: 55000, twoNumber: { ceIncome: 57800 } })).toBe("twoNumber");
       // A shortfall lead over the constant counts too.
       const lowShortfall = { depletion: 0.03 };
-      expect(pick({ flatDepletion: 0.045, twoNumber: lowShortfall })).toBe("twoNumber");
+      expect(pick({ flatDepletion: 0.055, twoNumber: lowShortfall })).toBe("twoNumber");
     });
 
     it("prefers two numbers when they alone clearly beat the constant", () => {
@@ -84,7 +84,7 @@ describe("pickRecommendation", () => {
 
     it("prefers the glide when it clearly beats two numbers on either measure", () => {
       expect(pick({ flatCeIncome: 55000, twoNumber: { ceIncome: 57000 } })).toBe("glide");
-      const highShortfall = { ceIncome: 57900, depletion: 0.045 };
+      const highShortfall = { ceIncome: 57900, depletion: 0.055 };
       expect(pick({ flatCeIncome: 55000, twoNumber: highShortfall })).toBe("glide");
     });
 

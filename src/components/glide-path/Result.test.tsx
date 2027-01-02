@@ -198,7 +198,7 @@ describe("glide-path Result", () => {
         expect(screen.getByText(figure)).toBeInTheDocument();
       }
       expect(screen.getByText(/The model prefers the two-number allocation/)).toHaveTextContent(
-        "one weight for life is clearly worse than the best alternative (more than 1% less CE income or 1 point more shortfall), and a more detailed path is not clearly better",
+        "one weight for life is clearly worse than the best alternative (more than 1% less CE income or 2 points more shortfall), and a more detailed path is not clearly better",
       );
       expect(screen.getByText("Alternative — Optimized glide path")).toBeInTheDocument();
       expect(screen.getByText("Alternative — Constant 60% equity")).toBeInTheDocument();
@@ -244,7 +244,7 @@ describe("glide-path Result", () => {
 
     it("leads with the constant when the glide equals it and the pair is only partly better", () => {
       // The pair wins on CE income and loses on shortfall, so the rule lands on the glide.
-      const mixed = { ...twoNumber, ceIncome: 51000, depletion: 0.065 };
+      const mixed = { ...twoNumber, ceIncome: 51000, depletion: 0.075 };
       renderResult(
         makeResult({
           equityByYear: Array.from({ length: 70 }, () => 0.6),
@@ -292,7 +292,7 @@ describe("glide-path Result", () => {
     renderResult(makeResult({ flatCeIncome: 49600 }));
     expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
     expect(screen.getByText(/The model prefers the constant allocation/i)).toHaveTextContent(
-      "within 1% on CE income and 1 point on shortfall",
+      "within 1% on CE income and 2 points on shortfall",
     );
   });
 
@@ -332,26 +332,26 @@ describe("glide-path Result", () => {
     ).toHaveLength(0);
   });
 
-  it("prefers the glide when the constant adds more than 1 point of shortfall", () => {
+  it("prefers the glide when the constant adds more than 2 points of shortfall", () => {
     renderResult(
       makeResult({
         ceIncome: 60000,
         flatCeIncome: 59500,
         depletion: 0.1,
-        flatDepletion: 0.111,
+        flatDepletion: 0.121,
       }),
     );
     expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
     expect(screen.getByText(/The model prefers the glide path/i)).toBeInTheDocument();
   });
 
-  it("prefers the constant when shortfall is within 1 point", () => {
+  it("prefers the constant when shortfall is within 2 points", () => {
     renderResult(
       makeResult({
         ceIncome: 60000,
         flatCeIncome: 59500,
         depletion: 0.1,
-        flatDepletion: 0.109,
+        flatDepletion: 0.119,
       }),
     );
     expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
@@ -383,7 +383,7 @@ describe("glide-path Result", () => {
     expect(screen.getByText(/preferred allocation/i)).toBeInTheDocument();
     expect(
       screen.getByText(
-        /The model prefers the glide path because each simpler allocation is clearly worse than a more detailed one \(more than 1% less CE income or 1 point more shortfall\)/i,
+        /The model prefers the glide path because each simpler allocation is clearly worse than a more detailed one \(more than 1% less CE income or 2 points more shortfall\)/i,
       ),
     ).toBeInTheDocument();
   });

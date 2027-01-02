@@ -75,7 +75,7 @@ const KIND_NAME: Record<AllocationKind, string> = {
 
 /** The simplicity rule's two thresholds, as they read in a sentence. */
 const CE_LIMIT = `${SIMPLICITY_CE_THRESHOLD * 100}%`;
-const SHORTFALL_LIMIT = `${SIMPLICITY_SHORTFALL_THRESHOLD * 100} point`;
+const SHORTFALL_LIMIT = `${SIMPLICITY_SHORTFALL_THRESHOLD * 100} points`;
 
 /** Opacity of a result whose inputs have changed since it was generated. */
 const STALE_OPACITY = 0.55;
