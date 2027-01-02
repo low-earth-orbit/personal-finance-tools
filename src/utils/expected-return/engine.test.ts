@@ -7,9 +7,11 @@ import {
   endCape,
   gapClosed,
   marketConsistent,
+  outcomeRange,
   regionViews,
   riskPremium,
   valuationDrag,
+  yieldLift,
 } from "./engine";
 import { DEFAULTS } from "./presets";
 import type { ExpectedReturnInput } from "./types";
@@ -86,6 +88,46 @@ describe("valuation reversion", () => {
   });
 });
 
+describe("yieldLift", () => {
+  it("is zero when CAPE stays put, positive when it falls and negative when it rises", () => {
+    expect(yieldLift(0.02, 20, 20, 10, 30)).toBeCloseTo(0, 15);
+    expect(yieldLift(0.02, 40, 25, 10, 30)).toBeGreaterThan(0);
+    expect(yieldLift(0.02, 12, 16, 10, 30)).toBeLessThan(0);
+  });
+
+  it("matches a year-by-year simulation of price, payouts and reinvestment", () => {
+    // Monthly: earnings grow 2%/yr, price = CAPE x earnings, payouts stay a fixed share of earnings.
+    const [cape, target, halfLife, years] = [40, 25, 10, 30];
+    const perYear = 12;
+    let wealth = 1;
+    for (let i = 0; i < years * perYear; i++) {
+      const from = endCape(cape, target, halfLife, i / perYear);
+      const to = endCape(cape, target, halfLife, (i + 1) / perYear);
+      const growth = 1.02 ** (1 / perYear);
+      wealth *= (to / from) * growth + (0.021 * (cape / from)) / perYear;
+    }
+    const simulated = wealth ** (1 / years) - 1;
+    const view =
+      0.021 +
+      0.02 +
+      valuationDrag(cape, target, halfLife, years) +
+      yieldLift(0.021, cape, target, halfLife, years);
+    expect(Math.abs(view - simulated)).toBeLessThan(0.0005);
+  });
+});
+
+describe("outcomeRange", () => {
+  it("brackets the compound return and narrows with the square root of time", () => {
+    const ten = outcomeRange(0.04, 0.13, 10);
+    const forty = outcomeRange(0.04, 0.13, 40);
+    expect(ten.low).toBeLessThan(0.04);
+    expect(ten.high).toBeGreaterThan(0.04);
+    const logWidth = (range: { low: number; high: number }) =>
+      Math.log((1 + range.high) / (1 + range.low));
+    expect(logWidth(ten)).toBeCloseTo(2 * logWidth(forty), 12);
+  });
+});
+
 describe("blendViews", () => {
   const views = {
     market: 0.05,
@@ -138,7 +180,7 @@ describe("regionViews", () => {
   it("takes the earnings yield from the region's CAPE and the bond view from global inputs", () => {
     const views = regionViews(DEFAULTS.regions.canada, DEFAULTS);
     expect(views.earningsYield).toBeCloseTo(1.075 / 25, 12);
-    expect(views.riskPremium).toBeCloseTo(0.06, 12);
+    expect(views.riskPremium).toBeCloseTo(0.058, 12);
   });
 });
 
@@ -163,6 +205,9 @@ describe("computeExpectedReturn", () => {
     expect(us.endCape).toBeCloseTo(40 ** 0.125 * 25 ** 0.875, 9);
     expect(us.endCape).toBeCloseTo(26.51, 2);
     expect(us.valuationDrag).toBeCloseTo(-0.0136, 4);
+    // The 2.1% payout yield averages about 2.8% as CAPE falls.
+    expect(us.yieldLift).toBeCloseTo(0.0067, 4);
+    expect(us.valuation).toBeCloseTo(us.market + us.valuationDrag + us.yieldLift, 12);
   });
 
   it("subtracts MER and withholding drag from the headline and the view range", () => {

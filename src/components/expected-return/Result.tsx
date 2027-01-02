@@ -51,8 +51,8 @@ export default function Result({ result, input, paused }: Props) {
         </Group>
         <Text maw="46rem">
           The five views range from {formatRate(result.range.low)} to{" "}
-          {formatRate(result.range.high)} after costs. Treat that spread as the uncertainty, not the
-          headline&apos;s decimal.
+          {formatRate(result.range.high)} after costs. That spread is how much the methods disagree;
+          what you actually earn can land well outside it, as the likely range below shows.
         </Text>
       </Stack>
 
@@ -66,6 +66,11 @@ export default function Result({ result, input, paused }: Props) {
           label="Nominal, arithmetic"
           value={formatRate(result.nominalArithmetic)}
           note={`At ${input.volatility}% volatility`}
+        />
+        <Figure
+          label="Likely range, real"
+          value={`${formatRate(result.outcomes.low)} to ${formatRate(result.outcomes.high)}`}
+          note={`8 in 10 outcomes over ${input.horizon} years, if the headline is right`}
         />
         <Figure label="Costs" value={formatRate(result.costs, 2)} note="MER + withholding drag" />
       </FigureStrip>
@@ -98,7 +103,8 @@ export default function Result({ result, input, paused }: Props) {
                     {region.label}
                     <Text size="xs" c="dimmed" ff="var(--pf-font-figures)">
                       CAPE {formatCape(input.regions[region.id].cape)} →{" "}
-                      {formatCape(region.endCape)} · {formatSignedRate(region.valuationDrag)}/yr
+                      {formatCape(region.endCape)} ·{" "}
+                      {formatSignedRate(region.valuation - region.market)}/yr
                     </Text>
                   </Table.Td>
                   <Table.Td ta="right">{formatRate(region.weight, 0)}</Table.Td>
@@ -114,7 +120,7 @@ export default function Result({ result, input, paused }: Props) {
                 <Table.Td>
                   Portfolio
                   <Text size="xs" c="dimmed" fw={400} ff="var(--pf-font-figures)">
-                    CAPE drag {formatSignedRate(portfolio.valuation - portfolio.market)}/yr
+                    CAPE effect {formatSignedRate(portfolio.valuation - portfolio.market)}/yr
                   </Text>
                 </Table.Td>
                 <Table.Td ta="right">100%</Table.Td>
@@ -130,10 +136,11 @@ export default function Result({ result, input, paused }: Props) {
         </Table.ScrollContainer>
         <Text size="xs" c="dimmed" maw="46rem">
           Yield + growth = dividend + net buyback yield + real earnings growth, multiples unchanged.
-          CAPE reversion = yield + growth + CAPE drag: CAPE closes half its gap to target every{" "}
-          {input.halfLife} years, and the change is averaged over the {input.horizon}-year horizon.
-          Earnings yield = 1/CAPE × 1.075. Bond + premium = {input.realYield}% real yield +{" "}
-          {input.equityPremium}% premium. Blend ={" "}
+          CAPE reversion = yield + growth + CAPE effect: CAPE closes half its gap to target every{" "}
+          {input.halfLife} years. The effect, shown under each region, is that price change plus the
+          change in yield it causes, averaged over the {input.horizon}-year horizon. Earnings yield
+          = 1/CAPE × 1.075. Bond + premium = {input.realYield}% real yield + {input.equityPremium}%
+          premium. Blend ={" "}
           {[
             input.weightMarket,
             input.weightValuation,

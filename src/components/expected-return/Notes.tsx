@@ -22,6 +22,9 @@ function Point({ heading, children }: { heading?: string; children: ReactNode })
   );
 }
 
+const AQR_CMA_URL =
+  "https://www.aqr.com/-/media/AQR/Documents/Alternative-Thinking/AQR-Alternative-Thinking---2024-Capital-Market-Assumptions.pdf?sc_lang=en";
+
 const UBS_YEARBOOK_URL =
   "https://www.ubs.com/global/en/investment-bank/insights-and-data/articles/global-investment-returns-yearbook-2026.html";
 
@@ -51,31 +54,33 @@ export default function Notes() {
             Grinold and Kroner
           </Source>
           ) with valuation multiples held where they are: dividend yield + net buyback yield + real
-          growth of total earnings. Damodaran’s implied equity risk premium rests on the same logic.
-          Treating yield + growth as a compound return follows common practice; some argue it is
-          closer to an arithmetic one, which would lower it by about half the variance.
+          growth of total earnings. With compound growth rates, such as long-run GDP growth, the sum
+          is a compound return.
         </Point>
         <Point heading="CAPE reversion.">
           Yield + growth plus a CAPE drag. Log CAPE decays toward your target like an AR(1): half
           the gap closes every half-life, so most of the move comes early. The total change is
-          averaged over your horizon. In US data since 1881 the half-life is about 7–13 years,
-          depending on the estimator; the default is 10. Setting the target equal to today switches
-          it off for that region.
+          averaged over your horizon. As CAPE falls, the same payouts are worth a higher yield on
+          the lower price, which offsets part of the drag. In US data since 1881 the half-life is
+          about 7–13 years, depending on the estimator; the default is 10. Setting the target equal
+          to today switches it off for that region.
         </Point>
         <Point heading="Earnings yield.">
           1/CAPE, scaled up by 1.075: CAPE’s 10-year earnings average sits about 5 years behind
           today’s earnings, and 5 years of 1.5% real growth is 1.015<sup>5</sup> ≈ 1.075. If
           multiples stay put and retained earnings earn the cost of capital, the real return equals
-          the earnings yield, with no growth input needed (AQR averages a version of it with yield +
-          growth). It overstates returns where companies issue many new shares, as in emerging
-          markets.
+          the earnings yield, with no growth input needed. FP Canada uses a Shiller earnings yield
+          as one of its inputs; <Source href={AQR_CMA_URL}>AQR</Source> instead takes half of it and
+          adds 1.5% growth. It overstates returns where companies issue many new shares, as in
+          emerging markets.
         </Point>
         <Point heading="Bond + premium.">
-          The US 10-year TIPS yield plus an equity risk premium, the same for every region. It ties
-          the estimate to today’s bond market, so a rise in real yields lifts the expected return on
-          stocks too. The default premium is based on Damodaran’s implied premium for the S&P 500,
-          which leans on analyst earnings forecasts; stocks have beaten bonds by about 3% a year
-          across countries since 1900.
+          The US 10-year TIPS yield plus a compound equity risk premium, the same for every region.
+          It ties the estimate to today’s bond market, so a rise in real yields lifts the expected
+          return on stocks too. The default premium, 3%, is Damodaran’s implied premium for the S&P
+          500 less about a point, because his figure is closer to an arithmetic average than a
+          compound return. It matches the record: stocks have beaten bonds by about 3% a year across
+          countries since 1900.
         </Point>
         <Point heading="History.">
           One long-run real return for every region, about 5% for global stocks since 1900 (
@@ -83,8 +88,9 @@ export default function Notes() {
           <Source href="https://www.macrohistory.net/database/">
             Jordà, Schularick and Taylor
           </Source>
-          ). It is the anchor the other views shrink toward. The default weights are equal: simple
-          equal-weight averages of forecasts have beaten the individual forecasts out of sample (
+          ). Part of that came from rising valuations, which may not repeat. The default weights are
+          equal because no view has earned more. Research on short-horizon forecasts finds that
+          simple averages beat the individual forecasts (
           <Source href="https://doi.org/10.1093/rfs/hhp063">Rapach, Strauss and Zhou, 2010</Source>
           ).
         </Point>
@@ -93,8 +99,10 @@ export default function Notes() {
           lost in a TFSA or RRSP but mostly recoverable through the foreign tax credit in a
           non-registered account, so lower it there. The nominal figure compounds your inflation
           rate on top; the arithmetic figure converts it with your volatility. Even with a century
-          of data, the average return is only known to about ±1.5%, so check plans against the low
-          end of the range. Published assumptions, such as FP Canada’s{" "}
+          of data, the average return is only known to about ±1.5%, and your own result also depends
+          on luck: the likely range shows 8 in 10 outcomes for independent years at your volatility,
+          taking the headline as correct. Check plans against its low end. Published assumptions,
+          such as FP Canada’s{" "}
           <Source href="https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf">
             Projection Assumption Guidelines
           </Source>
@@ -129,7 +137,8 @@ export default function Notes() {
         </Point>
         <Point heading="Equity risk premium.">
           <Source href="https://pages.stern.nyu.edu/~adamodar/">Aswath Damodaran’s site</Source>,
-          updated at the start of each month (Implied ERP).
+          updated at the start of each month (Implied ERP). Take off about 1 point to turn it into a
+          compound premium.
         </Point>
         <Point heading="Buybacks and earnings growth.">
           S&P Dow Jones Indices reports S&P 500 buybacks quarterly. For growth, long-run real GDP

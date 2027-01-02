@@ -93,6 +93,49 @@ export function valuationDrag(
   return (endCape(cape, targetCape, halfLife, horizon) / cape) ** (1 / horizon) - 1;
 }
 
+const YIELD_LIFT_STEPS = 120;
+
+/**
+ * Average extra payout yield over the horizon as CAPE moves. Today's yield is quoted on today's
+ * price; with payouts tied to earnings it becomes yield x (CAPE now / CAPE at t), so a falling CAPE
+ * raises it. Midpoint rule over the path `endCape` traces. Negative when CAPE rises.
+ */
+export function yieldLift(
+  payoutYield: number,
+  cape: number,
+  targetCape: number,
+  halfLife: number,
+  horizon: number,
+): number {
+  let total = 0;
+  for (let step = 0; step < YIELD_LIFT_STEPS; step++) {
+    const years = ((step + 0.5) / YIELD_LIFT_STEPS) * horizon;
+    total += cape / endCape(cape, targetCape, halfLife, years) - 1;
+  }
+  return payoutYield * (total / YIELD_LIFT_STEPS);
+}
+
+/** Standard normal 90th percentile, for the 10th-90th percentile outcome range. */
+const Z90 = 1.2816;
+
+/**
+ * 10th-90th percentile of the realized compound return over `years` around `geometric`, for
+ * independent lognormal years. Covers market luck only, not error in the estimate itself.
+ */
+export function outcomeRange(
+  geometric: number,
+  volatility: number,
+  years: number,
+): { low: number; high: number } {
+  const arithmetic = geometricToArithmetic(geometric, volatility);
+  const logVolatility = Math.sqrt(Math.log(1 + (volatility / (1 + arithmetic)) ** 2));
+  const spread = (Z90 * logVolatility) / Math.sqrt(years);
+  return {
+    low: (1 + geometric) * Math.exp(-spread) - 1,
+    high: (1 + geometric) * Math.exp(spread) - 1,
+  };
+}
+
 /** Weighted mean; weights need not sum to 1. Returns 0 when all weights are 0. */
 function weightedMean(pairs: [value: number, weight: number][]): number {
   const total = pairs.reduce((sum, [, weight]) => sum + weight, 0);
@@ -104,7 +147,7 @@ export function blendViews(views: Omit<ViewReturns, "blended">, weights: ViewWei
   return weightedMean(VIEWS.map(({ key, weight }) => [views[key], weights[weight]]));
 }
 
-/** All five views for one region. CAPE reversion (`valuation`) adds the drag to yield + growth (`market`). */
+/** All five views for one region. CAPE reversion (`valuation`) adds the CAPE drag and yield lift to yield + growth (`market`). */
 export function regionViews(
   region: RegionInput,
   input: Pick<
@@ -116,9 +159,10 @@ export function regionViews(
   const reversion = [region.cape, region.targetCape, input.halfLife, input.horizon] as const;
   const market = marketConsistent(region);
   const drag = valuationDrag(...reversion);
+  const lift = yieldLift(pct(region.dividendYield) + pct(region.buybackYield), ...reversion);
   const views = {
     market,
-    valuation: market + drag,
+    valuation: market + drag + lift,
     earningsYield: earningsYield(region.cape),
     riskPremium: riskPremium(input),
     history: pct(input.historyReturn),
@@ -127,6 +171,7 @@ export function regionViews(
     ...views,
     blended: blendViews(views, input),
     valuationDrag: drag,
+    yieldLift: lift,
     endCape: endCape(...reversion),
   };
 }
@@ -164,5 +209,6 @@ export function computeExpectedReturn(input: ExpectedReturnInput): ExpectedRetur
     nominalGeometric,
     nominalArithmetic: geometricToArithmetic(nominalGeometric, pct(input.volatility)),
     range: { low: Math.min(...viewsAfterCosts), high: Math.max(...viewsAfterCosts) },
+    outcomes: outcomeRange(realGeometric, pct(input.volatility), input.horizon),
   };
 }
