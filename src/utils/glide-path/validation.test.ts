@@ -101,10 +101,10 @@ describe("validateGlidePathInput", () => {
     expect(validateGlidePathInput(base({ bequestWeight: 0.6 })).bequestWeight).toBeTruthy();
   });
 
-  it("limits the glide-step interval to one through ten years", () => {
+  it("limits the glide-step interval to one through five years", () => {
     expect(validateGlidePathInput(base({ interval: 1 }))).toEqual({});
-    expect(validateGlidePathInput(base({ interval: 10 }))).toEqual({});
-    expect(validateGlidePathInput(base({ interval: 11 })).interval).toBeTruthy();
+    expect(validateGlidePathInput(base({ interval: 5 }))).toEqual({});
+    expect(validateGlidePathInput(base({ interval: 6 })).interval).toBeTruthy();
     expect(validateGlidePathInput(base({ interval: 2.5 })).interval).toMatch(/whole number/i);
   });
 

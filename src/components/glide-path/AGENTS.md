@@ -6,7 +6,7 @@ MC coordinate ascent → welfare-maximizing equity allocation curve (accumulatio
 
 - `Main.tsx` — state container, persists via `src/utils/glide-path/storage.ts`
 - `GlidePathApp.tsx` — `"use client"` wrapper, lazy-loads Main (`ssr:false`)
-- `InputForm.tsx` — user inputs (age, savings, withdrawal rate, guaranteed income, maximum cut and raise, risk aversion); return-model switch, with the SWR tool's stock and bond VR(10) inputs in simulated mode and history's figures in historical mode
+- `InputForm.tsx` — user inputs (age, savings, withdrawal rate, guaranteed income, maximum cut and raise, risk aversion, glide step of 1–5 years); return-model switch, with the SWR tool's stock and bond VR(10) inputs in simulated mode and history's figures in historical mode
 - `Result.tsx` — renders the three allocations (decision logic lives in `src/utils/glide-path/recommendation.ts`); allocations that end on the same schedule share one card under the simplest name, and a result whose inputs have changed is dimmed
 - `GlidePathChart.tsx` — equity by age for the three allocations (Recharts)
 - `Methodology.tsx` — static explainer (how it works, reading the result, findings); keep its numbers in line with `docs/glide-path/methodology.md`

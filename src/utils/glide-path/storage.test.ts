@@ -109,6 +109,13 @@ describe("glide-path storage", () => {
     expect(loadInput()).toEqual(input);
   });
 
+  it("keeps a saved glide step the form offers, and resets a longer one", () => {
+    saveInput({ ...DEFAULTS, interval: 2 });
+    expect(loadInput().interval).toBe(2);
+    saveInput({ ...DEFAULTS, interval: 10 });
+    expect(loadInput().interval).toBe(5);
+  });
+
   it("ignores saved settings the web app no longer exposes", () => {
     window.localStorage.setItem(
       "glide_input",
@@ -117,13 +124,11 @@ describe("glide-path storage", () => {
         maxEquityPct: 150,
         retirementMaxEquityPct: 60,
         bequestWeight: 0.5,
-        interval: 10,
         inflation: 3.5,
       }),
     );
 
     const input = loadInput();
-    expect(input.interval).toBe(5);
     expect(input.inflation).toBe(DEFAULTS.inflation);
     expect(input.bequestWeight).toBe(0);
     expect(input.retirementMaxEquityPct).toBe(150);
