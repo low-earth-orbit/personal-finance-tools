@@ -7,7 +7,7 @@
 import type { AllocationKind, AllocationOutcomes, GlidePathInput, GlidePathResult } from "./types";
 
 // Simplicity rule: recommend the simplest allocation that no more detailed one beats by more than
-// 1% on CE income or by more than 1 point on shortfall. A bequest weight enters the objective that
+// 1% on CE income or by more than 2 points on shortfall. A bequest weight enters the objective that
 // picks all three, but the gate compares spending CE only: welfare CE inverts u near the CRRA
 // bound for well-funded plans, where tiny utility gaps (and Monte Carlo noise) become large CE
 // gaps.
@@ -16,12 +16,15 @@ import type { AllocationKind, AllocationOutcomes, GlidePathInput, GlidePathResul
 // $20k/$40k; two seeds each). With historical sequences the glide's edge over the constant was at
 // most 0.5%, so the constant always wins; under independent years with fixed withdrawals it was
 // 0.3-5.2% (median 1.5%). CE moved by up to 1.2% between seeds, that edge by up to 0.42 points.
+// Both limits are about three times the largest seed-to-seed standard deviation of the edge they
+// gate (2027-01, six seeds: 0.3 points of CE, 0.66 points of shortfall). A 1-point shortfall limit
+// let the seed decide more picks, the default plan's included.
 // The simulated defaults (VR(10) 0.9 / 1.5) behave much the same: edge 0.2-4.1% (median 0.9%).
 // Where the glide clearly beats the constant, the two-number allocation is usually close enough to
-// it to be picked: over six seeds, in 88 of 99 runs at the simulated defaults and 118 of 127 with
+// it to be picked: over six seeds, in 66 of 69 runs at the simulated defaults and 113 of 116 with
 // independent years.
 export const SIMPLICITY_CE_THRESHOLD = 0.01;
-export const SIMPLICITY_SHORTFALL_THRESHOLD = 0.01;
+export const SIMPLICITY_SHORTFALL_THRESHOLD = 0.02;
 /** Shortfall at or above this is flagged, and no allocation is shown as preferred. */
 export const SHORTFALL_HIGHLIGHT_THRESHOLD = 0.15;
 
@@ -88,7 +91,7 @@ export function pickRecommendation(input: GlidePathInput, result: GlidePathResul
     ceIsDegenerate(outcomes[kind].ceIncome, outcomes[kind].medianIncome, input.guaranteedIncome);
   const clearlyBeats = (a: AllocationKind, b: AllocationKind) =>
     outcomes[a].ceIncome > outcomes[b].ceIncome * (1 + SIMPLICITY_CE_THRESHOLD) ||
-    // In basis points, the precision of a result, so that a lead of exactly 1 point never counts.
+    // In basis points, the precision of a result, so that a lead of exactly 2 points never counts.
     Math.round((outcomes[b].depletion - outcomes[a].depletion) * 1e4) >
       SIMPLICITY_SHORTFALL_THRESHOLD * 1e4;
 

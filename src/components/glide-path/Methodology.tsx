@@ -85,7 +85,7 @@ export default function Methodology() {
               weight; the best <Strong>two-number</Strong> allocation, one weight while working and
               one in retirement; and the optimized <Strong>glide path</Strong>, which can change at
               every step. It recommends the simplest one that no more detailed one beats by more
-              than 1% of CE income or 1 point of shortfall. Smaller gaps are close to the model’s
+              than 1% of CE income or 2 points of shortfall. Smaller gaps are close to the model’s
               noise, and a simpler plan is easier to hold.
             </Text>
           </Stack>

@@ -20,4 +20,4 @@ MC coordinate ascent → welfare-maximizing equity allocation curve (accumulatio
 
 ## Simplicity bias
 
-`src/utils/glide-path/recommendation.ts` `SIMPLICITY_*` constants: from constant to two-number to glide, the simplest allocation is recommended that no more detailed one beats by more than 1% on CE income (spending CE even with a bequest weight; welfare CE is unstable for rich plans) or by more than 1 point on shortfall (calibration in the source).
+`src/utils/glide-path/recommendation.ts` `SIMPLICITY_*` constants: from constant to two-number to glide, the simplest allocation is recommended that no more detailed one beats by more than 1% on CE income (spending CE even with a bequest weight; welfare CE is unstable for rich plans) or by more than 2 points on shortfall (calibration in the source).
