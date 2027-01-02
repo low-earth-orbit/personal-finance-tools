@@ -1,4 +1,4 @@
-import { DEFAULTS, withFixedSettings } from "./presets";
+import { DEFAULTS, INTERVAL_OPTIONS, withFixedSettings } from "./presets";
 import { FIELD_CONSTRAINTS } from "./validation";
 import type { GlidePathInput, GlidePathInputKey, GlidePathReturnMode } from "./types";
 
@@ -68,7 +68,16 @@ export function loadInput(): GlidePathInput {
       typeof current.guaranteedStartAge === "number"
         ? current.guaranteedStartAge
         : (current.retirementAge ?? DEFAULTS.retirementAge);
-    return withFixedSettings({ ...DEFAULTS, ...current, guaranteedIncome, guaranteedStartAge });
+    // Older versions allowed steps of up to 10 years, which the form can no longer show.
+    const interval =
+      INTERVAL_OPTIONS.find((years) => years === current.interval) ?? DEFAULTS.interval;
+    return withFixedSettings({
+      ...DEFAULTS,
+      ...current,
+      guaranteedIncome,
+      guaranteedStartAge,
+      interval,
+    });
   } catch {
     return { ...DEFAULTS };
   }

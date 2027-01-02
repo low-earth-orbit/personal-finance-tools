@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, renderWithMantine, screen } from "@/test-utils";
+import { fireEvent, renderWithMantine, screen, within } from "@/test-utils";
 import { DEFAULTS } from "@/utils/glide-path/presets";
 import type { GlidePathInput, GlidePathReturnMode } from "@/utils/glide-path/types";
 import InputForm from "./InputForm";
@@ -116,14 +116,26 @@ describe("glide-path InputForm guidance", () => {
     expect(await screen.findByRole("textbox", { name: "Custom risk aversion" })).toHaveValue("4.5");
   });
 
-  it("has no heirs, retirement max equity or glide-step controls", () => {
+  it("has no heirs or retirement max equity controls", () => {
     renderForm({});
     fireEvent.click(screen.getByRole("button", { name: "Simulation" }));
 
     expect(screen.queryByText("Leave money to heirs")).toBeNull();
     expect(screen.queryByText("Retirement max equity")).toBeNull();
-    expect(screen.queryByText("Glide-step interval")).toBeNull();
     expect(screen.getByText("Max equity")).toBeInTheDocument();
+  });
+
+  it("offers glide steps of one to five years", async () => {
+    const onChange = vi.fn();
+    renderForm({}, "simulated", onChange);
+    fireEvent.click(screen.getByRole("button", { name: "Simulation" }));
+
+    const group = await screen.findByRole("radiogroup", { name: "Glide step" });
+    const options = within(group).getAllByRole("radio");
+    expect(options.map((o) => (o as HTMLInputElement).value)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(within(group).getByRole("radio", { name: "5 years" })).toBeChecked();
+    fireEvent.click(within(group).getByRole("radio", { name: "1 year" }));
+    expect(onChange).toHaveBeenCalledWith("interval", 1);
   });
 
   it("sets the memory of the simulated model, as the SWR tool does", async () => {

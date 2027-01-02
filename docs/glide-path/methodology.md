@@ -185,7 +185,7 @@ The historical modes are annual sequencing checks, not an ACO replication (ACO b
 
 - **Objective:** maximize expected Σ βᵗ·u(consumptionₜ) + θ·u(W_T + k) over retirement, with CRRA utility `u(c) = c^(1−γ)/(1−γ)` (log at γ = 1). The optional bequest term values final wealth W_T with the same γ, offset by k (default $60,000, so a zero estate is finite) and undiscounted. θ = 0 by default (no bequest). CE income converts the consumption part back into dollars; with θ > 0 a **welfare CE** also includes the bequest term, measured against an empty estate.
 - **Why not average income?** The average is dominated by the best markets and mostly rewards more stocks. CE income also counts how low income falls and how much it varies.
-- **Decision variable:** the equity weight for each step, a run of years held at one weight: 1 year in §2a–§2e and §3a; 5 years in the `research_history` sections (§2f, §3b–§4) and in the app, where the step is fixed. Weights sit on a 5pp grid (10pp in §2a–§2e).
+- **Decision variable:** the equity weight for each step, a run of years held at one weight: 1 year in §2a–§2e and §3a; 5 years in the `research_history` sections (§2f, §3b–§4) and by default in the app, where the user can choose 1 to 5 years. Weights sit on a 5pp grid (10pp in §2a–§2e).
 - **Coordinate ascent:** starting from the best constant weight, the optimizer tries every weight for one step with the others fixed, keeps the best, and cycles through the steps until nothing moves (at most 10–12 passes in Python, 6 in the app). No shape is imposed. The result is a coordinate-wise optimum, not a guaranteed global one.
 - **Common random numbers:** all candidates are scored on the same simulated paths, so differences between them are not sampling noise.
 
@@ -217,7 +217,7 @@ The Python CLI has no simplicity rule or two-number allocation; it flags the con
 - **Guaranteed income is required.** Without it, a depleted year drives consumption to ~$0, where CRRA utility plunges toward −∞ and a handful of ruined paths decide the comparison. Raising the floor would invent income; scoring only surviving paths would make every γ agree. The app therefore requires ≥ $10,000 of guaranteed income; Python accepts less and prints a warning: its schedule, the saving years included, then changes with the random seed, and the comparison with a constant weight is inconclusive. A bridge is handled by the minimum in §1.1.
 - **Large portfolios lean on the same tail.** With guaranteed income small next to the withdrawal, running out is a large percentage loss, and the few paths where it happens dominate CE.
 - **Undetermined allocation.** With no savings and no contributions there is nothing to withdraw, so every allocation ties. Both engines reject this input.
-- **Final retirement step.** With no bequest weight, the last step's allocation barely matters (the last year with 1-year steps, the last five years in the app). It is reported (the `end` column) but left out of the retirement slope and the tent whenever at least two earlier retirement steps exist; read it loosely.
+- **Final retirement step.** With no bequest weight, the last step's allocation barely matters (the last year with 1-year steps, the last five years at the app's default). It is reported (the `end` column) but left out of the retirement slope and the tent whenever at least two earlier retirement steps exist; read it loosely.
 
 ---
 

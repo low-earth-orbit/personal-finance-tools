@@ -72,7 +72,7 @@ export const FIELD_CONSTRAINTS: Record<GlidePathInputKey, Constraint> = {
     label: "Monte Carlo paths",
   },
   inflation: { min: 0, max: 5, step: 0.1, label: "Inflation" },
-  interval: { min: 1, max: 10, step: 1, label: "Glide-step interval" },
+  interval: { min: 1, max: 5, step: 1, label: "Glide step" },
 };
 
 const KEYS = Object.keys(DEFAULTS) as GlidePathInputKey[];
