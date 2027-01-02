@@ -10,9 +10,9 @@ import { DEFAULTS as SWR_DEFAULTS } from "@/utils/swr/presets";
 
 /**
  * Default inputs. Rates are percentages; dollars are today's (real) dollars.
- * `numPaths` is exposed because this is a nerds tool. `bequestWeight`, `retirementMaxEquityPct`,
- * `interval` and `inflation` are engine settings the web app fixes (see `withFixedSettings`); the
- * Python CLI keeps them as research controls.
+ * `numPaths` is exposed because this is a nerds tool. `bequestWeight`, `retirementMaxEquityPct`
+ * and `inflation` are engine settings the web app fixes (see `withFixedSettings`); the Python CLI
+ * keeps them as research controls.
  */
 export const DEFAULTS = {
   // ── About you ─────────────────────────────────────────────
@@ -85,9 +85,12 @@ export const GRID_STEP = 0.05;
 /** Risk-aversion presets surfaced as quick buttons. */
 export const GAMMA_PRESETS = [2, 3, 4, 5] as const;
 
+/** Glide-step lengths the app offers, in years. */
+export const INTERVAL_OPTIONS = [1, 2, 3, 4, 5] as const;
+
 /**
- * Settings the web app does not expose: no bequest weight, a 5-year glide step, one equity
- * ceiling for all years, and the default inflation (the forward-block bundle is rescaled at that
+ * Settings the web app does not expose: no bequest weight, one equity ceiling for all years, and
+ * the default inflation (the forward-block bundle is rescaled at that
  * rate, so another value would move only the simulated mode). Applied to every loaded or edited input
  * so a value saved by an older version cannot linger unseen.
  */
@@ -95,7 +98,6 @@ export function withFixedSettings<T extends { maxEquityPct: unknown }>(input: T)
   return {
     ...input,
     bequestWeight: DEFAULTS.bequestWeight,
-    interval: DEFAULTS.interval,
     inflation: DEFAULTS.inflation,
     retirementMaxEquityPct: input.maxEquityPct,
   };

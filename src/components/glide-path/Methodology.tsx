@@ -46,11 +46,12 @@ export default function Methodology() {
               How it works
             </Title>
             <Text size="sm" c="dimmed">
-              For each 5-year step, the optimizer picks the equity weight that maximizes the{" "}
-              <Strong>expected utility of retirement spending</Strong> (CRRA): a dollar counts for
-              more when you would otherwise fall short. <Strong>γ</Strong> sets how much you dislike
-              uncertain spending, and <Strong>β</Strong> how much later years count. It maximizes
-              welfare, not the success rate, and money left at the end has no value.
+              For each step of the path (5 years by default), the optimizer picks the equity weight
+              that maximizes the <Strong>expected utility of retirement spending</Strong> (CRRA): a
+              dollar counts for more when you would otherwise fall short. <Strong>γ</Strong> sets
+              how much you dislike uncertain spending, and <Strong>β</Strong> how much later years
+              count. It maximizes welfare, not the success rate, and money left at the end has no
+              value.
             </Text>
             <Text size="sm" c="dimmed">
               You withdraw a share of your <Strong>balance at retirement</Strong> in the first year,
@@ -82,10 +83,10 @@ export default function Methodology() {
             <Text size="sm" c="dimmed">
               The tool compares three allocations: the best single <Strong>constant</Strong> equity
               weight; the best <Strong>two-number</Strong> allocation, one weight while working and
-              one in retirement; and the optimized <Strong>glide path</Strong>, which can change
-              every five years. It recommends the simplest one that no more detailed one beats by
-              more than 1% of CE income or 1 point of shortfall. Smaller gaps are close to the
-              model’s noise, and a simpler plan is easier to hold.
+              one in retirement; and the optimized <Strong>glide path</Strong>, which can change at
+              every step. It recommends the simplest one that no more detailed one beats by more
+              than 1% of CE income or 1 point of shortfall. Smaller gaps are close to the model’s
+              noise, and a simpler plan is easier to hold.
             </Text>
           </Stack>
 

@@ -7,7 +7,7 @@ import { formatCADCompact } from "@/utils/format";
 import UserInputFormItem from "@/components/shared/UserInputFormItem";
 import FieldHeader from "@/components/shared/FieldHeader";
 import { fieldRowClasses } from "@/components/shared/fieldRow";
-import { GAMMA_PRESETS } from "@/utils/glide-path/presets";
+import { GAMMA_PRESETS, INTERVAL_OPTIONS } from "@/utils/glide-path/presets";
 import { FIELD_CONSTRAINTS } from "@/utils/glide-path/validation";
 import { HISTORY_DYNAMICS } from "@/utils/swr/presets";
 import type {
@@ -224,7 +224,7 @@ export default function InputForm({
         <Accordion.Item value="engine">
           <Accordion.Control>
             Simulation
-            <SectionSummary>{`${modelSummary} · ${summaryValue(input.numPaths, (n) => n.toLocaleString())} paths · max ${summaryValue(input.maxEquityPct)}%`}</SectionSummary>
+            <SectionSummary>{`${modelSummary} · ${summaryValue(input.interval)}-year steps · ${summaryValue(input.numPaths, (n) => n.toLocaleString())} paths · max ${summaryValue(input.maxEquityPct)}%`}</SectionSummary>
           </Accordion.Control>
           <Accordion.Panel>
             <Stack gap={0}>
@@ -264,6 +264,23 @@ export default function InputForm({
                   />
                 </>
               )}
+              <Stack gap={4} className={`${fieldRowClasses.frame} ${fieldRowClasses.block}`}>
+                <FieldHeader
+                  label="Glide step"
+                  description="How many years the glide path holds each equity weight before it can change. Shorter steps give a finer path, but take longer to run and follow simulation noise more."
+                />
+                <SegmentedControl
+                  aria-label="Glide step"
+                  value={String(input.interval)}
+                  onChange={(v) => onChange("interval", Number(v))}
+                  data={INTERVAL_OPTIONS.map((years) => ({
+                    value: String(years),
+                    label: years === 1 ? "1 year" : `${years} years`,
+                  }))}
+                  size="sm"
+                  mt={6}
+                />
+              </Stack>
               <Stack gap={0}>
                 <UserInputFormItem
                   {...num("maxEquityPct")}
