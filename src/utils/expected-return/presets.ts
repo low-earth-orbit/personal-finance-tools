@@ -67,15 +67,15 @@ export const DEFAULTS: ExpectedReturnInput = {
   halfLife: 10,
   /** Global stocks since 1900, real, compound (DMS / JST). */
   historyReturn: 5,
-  /** Below the US 10-year TIPS yield of 2.78% on Nov 10, 2026 (FRED DFII10). */
-  realYield: 2,
+  /** US 10-year TIPS yield, 2.78% on Nov 10, 2026 (FRED DFII10). */
+  realYield: 2.8,
   /**
-   * Middle of Damodaran's implied ERP variants for the S&P 500, Nov 1, 2026: 3.79% (trailing cash
-   * yield), 4.01% (adjusted risk-free rate), 4.41% (sustainable payout, his headline figure). The
-   * headline leans on analyst growth forecasts, so the default stays below it.
+   * Compound premium. Damodaran's implied ERP variants for the S&P 500, Nov 1, 2026, run
+   * 3.79-4.41%, but discounting expected cash flows gives a roughly arithmetic return, so about a
+   * point comes off. That lands near the long-run compound premium over bonds across countries (~3%).
    */
-  equityPremium: 4,
-  /** Equal: simple equal-weight forecast combinations beat their parts out of sample. */
+  equityPremium: 3,
+  /** Equal: no evidence favours one view enough to weight it more. */
   weightMarket: 20,
   weightValuation: 20,
   weightEarningsYield: 20,
@@ -127,8 +127,8 @@ export const WEIGHT_PRESETS: readonly WeightPreset[] = [
     id: "planner",
     label: "Planner-style",
     description:
-      "Anchored in the long-run record and today's bond yields, as long-term financial planning assumptions usually are. Barely reacts to valuations.",
-    weights: weights(0, 0, 20, 40, 40),
+      "Half the long-run record, half today's earnings yield, two inputs Canadian financial planning assumptions draw on. Ignores bond yields and CAPE reversion.",
+    weights: weights(0, 0, 50, 0, 50),
   },
   {
     id: "manager",
