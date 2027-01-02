@@ -18,13 +18,13 @@ describe("Expected return Main", () => {
 
   it("recomputes as inputs change and saves them", () => {
     renderWithMantine(<Main />);
-    expect(screen.getByRole("heading", { name: "3.9% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "4.1% a year" })).toBeInTheDocument();
 
     // History has a 20% weight, so one point more adds 0.2 points to the blend.
     fireEvent.change(screen.getByRole("textbox", { name: "Long-run real return" }), {
       target: { value: "6" },
     });
-    expect(screen.getByRole("heading", { name: "4.1% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "4.3% a year" })).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem(KEY)!).historyReturn).toBe(6);
   });
 
@@ -36,7 +36,7 @@ describe("Expected return Main", () => {
     expect(
       screen.getByText("Region weights add to 95%; they must add to 100%."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "3.9% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "4.1% a year" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("US: Portfolio weight"), { target: { value: "45" } });
     expect(screen.queryByText(/Update paused/)).not.toBeInTheDocument();

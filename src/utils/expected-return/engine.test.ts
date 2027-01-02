@@ -208,7 +208,7 @@ describe("computeExpectedReturn", () => {
 
   it("produces the documented US example from the defaults", () => {
     const us = computeExpectedReturn(DEFAULTS).regions.find((region) => region.id === "us")!;
-    expect(us.market).toBeCloseTo(0.036, 12);
+    expect(us.market).toBeCloseTo(0.038, 12);
     // Three 10-year half-lives close 87.5% of the 40 -> 25 log gap: CAPE ends near 26.5,
     // about -1.4%/yr over 30 years.
     expect(us.endCape).toBeCloseTo(40 ** 0.125 * 25 ** 0.875, 9);

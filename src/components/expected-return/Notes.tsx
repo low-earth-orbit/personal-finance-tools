@@ -23,7 +23,7 @@ function Point({ heading, children }: { heading?: string; children: ReactNode })
 }
 
 const AQR_CMA_URL =
-  "https://www.aqr.com/-/media/AQR/Documents/Alternative-Thinking/AQR-Alternative-Thinking---2024-Capital-Market-Assumptions.pdf?sc_lang=en";
+  "https://www.aqr.com/-/media/AQR/Documents/Alternative-Thinking/AQR-Alternative-Thinking---2026-Capital-Market-Assumptions.pdf?sc_lang=en";
 
 const UBS_YEARBOOK_URL =
   "https://www.ubs.com/global/en/investment-bank/insights-and-data/articles/global-investment-returns-yearbook-2026.html";
@@ -71,8 +71,8 @@ export default function Notes() {
           multiples stay put and retained earnings earn the cost of capital, the real return equals
           the earnings yield, with no growth input needed. FP Canada uses a Shiller earnings yield
           as one of its inputs; <Source href={AQR_CMA_URL}>AQR</Source> instead takes half of it and
-          adds 1.5% growth. It overstates returns where companies issue many new shares, as in
-          emerging markets.
+          adds 1.8% growth per share (2.2% in emerging markets). It overstates returns where
+          companies issue many new shares, as in emerging markets.
         </Point>
         <Point heading="Bond + premium.">
           The US 10-year TIPS yield plus a compound equity risk premium, the same for every region.
@@ -143,9 +143,9 @@ export default function Notes() {
         </Point>
         <Point heading="Buybacks and earnings growth.">
           S&P Dow Jones Indices reports S&P 500 buybacks quarterly. For growth, long-run real GDP
-          projections such as the IMF World Economic Outlook are a ceiling: part of GDP growth comes
-          from new companies that existing shareholders must pay to own, so the defaults sit at or
-          below it and count no net buybacks in Canada or developed markets.
+          projections such as the IMF World Economic Outlook are a rough guide. Growth plus net
+          buybacks is growth per share; the defaults imply 1.7–2.7%, at or a little below{" "}
+          <Source href={AQR_CMA_URL}>AQR’s</Source> 2026 estimates.
         </Point>
         <Point heading="Fund costs and weights.">
           The fund’s fact sheet has the MER and regional split. Long-run returns: the{" "}

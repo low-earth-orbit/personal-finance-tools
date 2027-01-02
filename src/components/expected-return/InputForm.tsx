@@ -82,12 +82,12 @@ const REGION_HELP: Partial<Record<RegionKey, { description?: string; helper?: st
   },
   buybackYield: {
     helper:
-      "Share buybacks minus new shares issued, as a percent of market value. US: S&P Dow Jones Indices reports S&P 500 buybacks quarterly; take off about 1% for new shares (mostly stock-based pay). Few free sources elsewhere. If your growth input follows GDP, subtract new listings too: part of GDP growth comes from new companies that existing shareholders must pay to own. That is why the defaults are 0% in Canada and developed markets, and negative in emerging markets.",
+      "Share buybacks minus new shares issued, as a percent of market value. US: S&P Dow Jones Indices reports S&P 500 buybacks quarterly; take off about 1% for new shares (mostly stock-based pay). Few free sources elsewhere: roughly 0–1% in developed markets, and negative in emerging markets, where companies issue more shares than they buy back.",
   },
   earningsGrowth: {
     description: "Total earnings, after inflation, not per share.",
     helper:
-      "Use total earnings growth: buybacks already raise per-share growth and are counted in the buyback yield. Stay at or a little below long-run real GDP growth, since part of it goes to new companies; the IMF World Economic Outlook has medium-term GDP projections by country.",
+      "Use total earnings growth: buybacks already raise per-share growth and are counted in the buyback yield. Long-run real GDP growth is a rough guide; the IMF World Economic Outlook has medium-term projections by country. As a check, growth plus net buybacks is growth per share, which published estimates put at about 2–3% a year.",
   },
   cape: {
     helper:

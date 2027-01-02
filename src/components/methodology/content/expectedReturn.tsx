@@ -29,7 +29,7 @@ const REGION_INPUTS: Record<RegionKey, InputDoc> = {
   earningsGrowth: [
     "Real earnings growth",
     "%",
-    "Total earnings, not per share. At or below real GDP growth.",
+    "Total earnings, not per share. Adding net buybacks gives growth per share.",
   ],
   cape: ["Current CAPE", "", "Price over 10-year average real earnings."],
   targetCape: ["Target CAPE", "", "Level the CAPE drifts toward."],

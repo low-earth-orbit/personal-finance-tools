@@ -26,16 +26,16 @@ export const DEFAULTS_AS_OF = "Nov–Dec 2026";
  *   Nov 30, 2026).
  * - Targets: US 25 sits between its 1950+ (20) and 1990+ (26.5) medians; the others are near their
  *   own long-run medians (19.8, 19.9, 15.5).
- * Growth and buybacks are judgment. Growth is set at or below real GDP growth, because part of GDP
- * growth comes from new companies that existing shareholders must pay to own. For the same reason
- * net buybacks are 0 in Canada and developed markets, and negative in emerging markets.
+ * Growth and buybacks are judgment. Together they set real per-share growth: 2.0% Canada, 2.7% US,
+ * 1.7% developed, 2.0% emerging. AQR's 2026 estimates are about 2.7% US, 2.5% developed and 2.6%
+ * emerging. Emerging growth is before dilution, which its negative net buyback yield takes off.
  */
 export const DEFAULTS: ExpectedReturnInput = {
   regions: {
     canada: {
       weight: 30,
       dividendYield: 2,
-      buybackYield: 0,
+      buybackYield: 0.5,
       earningsGrowth: 1.5,
       cape: 27,
       targetCape: 20,
@@ -44,14 +44,14 @@ export const DEFAULTS: ExpectedReturnInput = {
       weight: 45,
       dividendYield: 1.1,
       buybackYield: 1,
-      earningsGrowth: 1.5,
+      earningsGrowth: 1.7,
       cape: 40,
       targetCape: 25,
     },
     developed: {
       weight: 18,
       dividendYield: 2.8,
-      buybackYield: 0,
+      buybackYield: 0.5,
       earningsGrowth: 1.2,
       cape: 21,
       targetCape: 20,
@@ -60,7 +60,7 @@ export const DEFAULTS: ExpectedReturnInput = {
       weight: 7,
       dividendYield: 2.8,
       buybackYield: -1.5,
-      earningsGrowth: 2.5,
+      earningsGrowth: 3.5,
       cape: 20.5,
       targetCape: 15,
     },
