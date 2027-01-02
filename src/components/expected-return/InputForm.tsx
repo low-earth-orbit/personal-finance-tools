@@ -34,7 +34,7 @@ interface Props {
   onRegionChange: OnRegionChange;
   onChange: OnGlobalChange;
   onWeightsChange: (weights: ViewWeights) => void;
-  /** Real return after costs each weight preset gives with the other inputs; null while invalid. */
+  /** Nominal return before costs each weight preset gives with the other inputs; null while invalid. */
   presetReturns: Record<WeightPresetId, number> | null;
   onReset: () => void;
 }
@@ -78,7 +78,7 @@ const REGION_HELP: Partial<Record<RegionKey, { description?: string; helper?: st
   },
   dividendYield: {
     helper:
-      "Trailing 12-month dividend yield of the region's index. Index ETF pages list it: iShares XIC (Canada), XTOT (US), XEF (international developed), XEC (emerging). Those yields are after the fund's fee and, for XTOT, XEF and XEC, after foreign withholding tax paid inside the fund, so add both back: divide by about 0.85 for withholding (15% on US dividends; rates vary by country), then add the fee. The withholding drag is counted separately under costs.",
+      "Trailing 12-month dividend yield of the region's index. Index ETF pages list it: iShares XIC (Canada), XTOT (US), XEF (international developed), XEC (emerging). Those yields are after the fund's fee and, for XTOT, XEF and XEC, after foreign withholding tax paid inside the fund, so add both back: divide by about 0.85 for US and emerging-market funds and 0.9 for developed markets (rates vary by country), then add the fee. The withholding drag is counted separately under costs.",
   },
   buybackYield: {
     helper:
@@ -87,7 +87,7 @@ const REGION_HELP: Partial<Record<RegionKey, { description?: string; helper?: st
   earningsGrowth: {
     description: "Total earnings, after inflation, not per share.",
     helper:
-      "Use total earnings growth: buybacks already raise per-share growth and are counted in the buyback yield. Long-run real earnings growth has tracked real GDP growth or a little below it; the IMF World Economic Outlook has medium-term GDP projections by country.",
+      "Use total earnings growth: buybacks already raise per-share growth and are counted in the buyback yield. Long-run real GDP growth is a rough guide; the IMF World Economic Outlook has medium-term projections by country. As a check, growth plus net buybacks is growth per share, which published estimates put at about 2–3% a year.",
   },
   cape: {
     helper:
@@ -243,7 +243,7 @@ export default function InputForm({
               <Stack gap={4} className={`${fieldRowClasses.frame} ${fieldRowClasses.block}`}>
                 <FieldHeader
                   label="Preset"
-                  labelHelperText="Each preset fills in the five weights below. The figure on each button is the real return after costs it gives with your other inputs, so the spread shows how much the answer depends on which views you trust. Editing a weight makes the weights custom."
+                  labelHelperText="Each preset fills in the five weights below. The figure on each button is the nominal return before costs it gives with your other inputs, so the spread shows how much the answer depends on which views you trust. Editing a weight makes the weights custom."
                   description={preset?.description ?? "Custom weights."}
                 />
                 <Group gap={6} mt={6} role="group" aria-label="View weight preset">
@@ -328,7 +328,7 @@ export default function InputForm({
                 {...field("withholding")}
                 suffix="%"
                 description="Lost in a TFSA or RRSP; mostly recoverable in a non-registered account."
-                labelHelperText="Foreign countries withhold tax on dividends paid to the Canadian funds inside VEQT. In a TFSA or RRSP that tax is lost. In a non-registered account the fund reports it on your T3 as foreign tax paid, and you can mostly recover it with the foreign tax credit. Withholding one level further down (a fund holding a US-listed ETF) is lost in every account."
+                labelHelperText="Foreign countries withhold tax on dividends paid to the Canadian funds inside VEQT. In a TFSA or RRSP that tax is lost. In a non-registered account the fund reports it on your T3 as foreign tax paid, and you can mostly recover it with the foreign tax credit. For VEQT the drag is about 0.12–0.17% a year. Withholding one level further down (a fund holding a US-listed ETF) is lost in every account."
               />
               <UserInputFormItem
                 {...field("inflation")}
@@ -339,7 +339,7 @@ export default function InputForm({
               <UserInputFormItem
                 {...field("volatility")}
                 suffix="%"
-                description="Yearly, in Canadian dollars. Used for the arithmetic figure and the likely range."
+                description="Yearly, in Canadian dollars. Used only for the arithmetic figure."
                 labelHelperText="Standard deviation of yearly returns. For an unhedged global stock portfolio held in Canadian dollars it has been around 12–14%, lower than in local currencies because the Canadian dollar tends to fall when stocks do."
               />
             </Stack>

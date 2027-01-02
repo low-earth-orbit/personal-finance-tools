@@ -3,6 +3,7 @@ import AllocatorApp from "@/components/allocator/AllocatorApp";
 import TaxAssumptions from "@/components/allocator/TaxAssumptions";
 import Footer from "@/components/shared/Footer";
 import Header from "@/components/shared/Header";
+import MethodologyLink from "@/components/shared/MethodologyLink";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/allocator" },
@@ -22,6 +23,7 @@ export default function AllocatorPage() {
       <main>
         <AllocatorApp />
         <TaxAssumptions />
+        <MethodologyLink tool="/allocator" />
       </main>
       <Footer />
     </>

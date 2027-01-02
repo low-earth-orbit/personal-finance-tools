@@ -23,7 +23,7 @@ function Point({ heading, children }: { heading?: string; children: ReactNode })
 }
 
 const AQR_CMA_URL =
-  "https://www.aqr.com/-/media/AQR/Documents/Alternative-Thinking/AQR-Alternative-Thinking---2024-Capital-Market-Assumptions.pdf?sc_lang=en";
+  "https://www.aqr.com/-/media/AQR/Documents/Alternative-Thinking/AQR-Alternative-Thinking---2026-Capital-Market-Assumptions.pdf?sc_lang=en";
 
 const UBS_YEARBOOK_URL =
   "https://www.ubs.com/global/en/investment-bank/insights-and-data/articles/global-investment-returns-yearbook-2026.html";
@@ -71,8 +71,8 @@ export default function Notes() {
           multiples stay put and retained earnings earn the cost of capital, the real return equals
           the earnings yield, with no growth input needed. FP Canada uses a Shiller earnings yield
           as one of its inputs; <Source href={AQR_CMA_URL}>AQR</Source> instead takes half of it and
-          adds 1.5% growth. It overstates returns where companies issue many new shares, as in
-          emerging markets.
+          adds 1.8% growth per share (2.2% in emerging markets). It overstates returns where
+          companies issue many new shares, as in emerging markets.
         </Point>
         <Point heading="Bond + premium.">
           The US 10-year TIPS yield plus a compound equity risk premium, the same for every region.
@@ -95,32 +95,33 @@ export default function Notes() {
           ).
         </Point>
         <Point heading="Costs and conversions.">
-          The fund MER plus foreign withholding tax on dividends come off the blend. Withholding is
-          lost in a TFSA or RRSP but mostly recoverable through the foreign tax credit in a
-          non-registered account, so lower it there. The nominal figure compounds your inflation
-          rate on top; the arithmetic figure converts it with your volatility. Even with a century
-          of data, the average return is only known to about ±1.5%, and your own result also depends
-          on luck: the likely range shows 8 in 10 outcomes for independent years at your volatility,
-          taking the headline as correct. Check plans against its low end. Published assumptions,
-          such as FP Canada’s{" "}
+          The headline is nominal and before costs, like most published forecasts. The after-costs
+          figure takes off the fund MER plus foreign withholding tax on dividends; use it for your
+          own plan. Withholding is lost in a TFSA or RRSP but mostly recoverable through the foreign
+          tax credit in a non-registered account, so lower it there. It compounds your inflation
+          rate on top of the blended real return; the arithmetic figure converts it with your
+          volatility. Even with a century of data, the average return is only known to about ±1.5%,
+          and your own result also depends on luck, so check a plan against lower returns too.
+          Published assumptions, such as FP Canada’s{" "}
           <Source href="https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf">
             Projection Assumption Guidelines
           </Source>
-          , are a good cross-check.
+          , are a good cross-check. They are usually before fees, so compare them with the headline.
         </Point>
       </ToolNotes>
 
       <ToolNotes title="Where to find the inputs" columns>
         <Point>
-          The defaults are based on market data from November 12, 2026. Yields, CAPE, the real bond
-          yield and the equity premium move with markets, so update them before relying on the
-          result. Each field’s info button repeats its source.
+          The defaults are based on market data from November and December 2026. Yields, CAPE, the
+          real bond yield and the equity premium move with markets, so update them before relying on
+          the result. Each field’s info button repeats its source.
         </Point>
         <Point heading="Dividend yield and P/E.">
           Index ETF pages list both: iShares XIC (Canada), XTOT (US), XEF (international developed)
           and XEC (emerging). Their distribution yields are after the fund’s fee and, for XTOT, XEF
           and XEC, after foreign withholding tax paid inside the fund. Add both back: divide by
-          about 0.85 for withholding (15% on US dividends; rates vary by country), then add the fee.
+          about 0.85 for US and emerging-market funds and 0.9 for developed markets (rates vary by
+          country), then add the fee.
         </Point>
         <Point heading="CAPE.">
           <Source href="https://www.multpl.com/shiller-pe">multpl.com</Source> shows it daily, and{" "}
@@ -142,7 +143,9 @@ export default function Notes() {
         </Point>
         <Point heading="Buybacks and earnings growth.">
           S&P Dow Jones Indices reports S&P 500 buybacks quarterly. For growth, long-run real GDP
-          projections such as the IMF World Economic Outlook are a reasonable guide.
+          projections such as the IMF World Economic Outlook are a rough guide. Growth plus net
+          buybacks is growth per share; the defaults imply 1.7–2.7%, at or a little below{" "}
+          <Source href={AQR_CMA_URL}>AQR’s</Source> 2026 estimates.
         </Point>
         <Point heading="Fund costs and weights.">
           The fund’s fact sheet has the MER and regional split. Long-run returns: the{" "}

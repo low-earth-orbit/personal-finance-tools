@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Header from "@/components/shared/Header";
+import MethodologyLink from "@/components/shared/MethodologyLink";
 import Footer from "@/components/shared/Footer";
 import GlidePathApp from "@/components/glide-path/GlidePathApp";
 import Methodology from "@/components/glide-path/Methodology";
@@ -23,6 +24,7 @@ export default function GlidePathPage() {
       <main>
         <GlidePathApp />
         <Methodology />
+        <MethodologyLink tool="/glide-path" />
       </main>
       <Footer />
     </>

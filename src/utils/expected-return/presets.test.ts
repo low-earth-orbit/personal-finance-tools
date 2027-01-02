@@ -26,10 +26,11 @@ describe("weight presets", () => {
     const rates = Object.fromEntries(
       WEIGHT_PRESETS.map((preset) => [
         preset.id,
-        Math.round(computeExpectedReturn({ ...DEFAULTS, ...preset.weights }).realGeometric * 1000) /
-          10,
+        Math.round(
+          computeExpectedReturn({ ...DEFAULTS, ...preset.weights }).nominalGeometric * 1000,
+        ) / 10,
       ]),
     );
-    expect(rates).toEqual({ equal: 4.3, planner: 4.1, manager: 3.9 });
+    expect(rates).toEqual({ equal: 6.6, planner: 6.5, manager: 6 });
   });
 });

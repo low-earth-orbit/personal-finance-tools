@@ -1,0 +1,111 @@
+/* Long-form reference pages: one readable column; wide tables scroll inside it. */
+
+.article {
+  max-width: 50rem;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.article p {
+  margin-block: 0 0.875rem;
+}
+
+.article a {
+  color: var(--pf-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.article h2 {
+  margin-top: 2.75rem;
+  margin-bottom: 0.75rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  scroll-margin-top: 1rem;
+}
+
+.article h3 {
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.article ol,
+.article ul {
+  margin-block: 0 1rem;
+  padding-inline-start: 1.5rem;
+}
+
+.article ol {
+  list-style: decimal;
+}
+
+.article ul {
+  list-style: disc;
+}
+
+.article li {
+  margin-bottom: 0.5rem;
+}
+
+.article .contents {
+  columns: 2 16rem;
+  column-gap: 2rem;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.formula {
+  margin-block: 0 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--pf-surface);
+  font-family: var(--pf-font-figures);
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tableScroll {
+  margin-block: 0 1.25rem;
+  overflow-x: auto;
+}
+
+.tableScroll:focus-visible {
+  outline: 2px solid var(--pf-ink);
+  outline-offset: 2px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--pf-font-figures);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.table caption {
+  padding-bottom: 0.5rem;
+  text-align: start;
+  font-size: 0.9375rem;
+  color: var(--pf-muted);
+}
+
+.table th,
+.table td {
+  padding: 0.5rem 1rem 0.5rem 0;
+  border-bottom: 1px solid var(--pf-hairline);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table th {
+  font-weight: 600;
+}
+
+.nowrap {
+  white-space: nowrap;
+}

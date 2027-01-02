@@ -39,7 +39,7 @@ export interface GlobalInput {
   /** Foreign withholding tax drag on dividends, %/yr. */
   withholding: number;
   inflation: number;
-  /** Annual volatility, for the arithmetic conversion and the outcome range. */
+  /** Annual volatility, for the arithmetic conversion. */
   volatility: number;
 }
 
@@ -93,12 +93,14 @@ export interface ExpectedReturnResult {
   portfolio: ViewReturns;
   /** MER + withholding drag, fraction per year. */
   costs: number;
-  /** Headline: blended real geometric return after costs. */
+  /** Blended real geometric return, before costs. */
   realGeometric: number;
+  /** Headline: the same in nominal terms, before costs, as most published forecasts are. */
   nominalGeometric: number;
+  /** Headline less costs: what a fund holder keeps, for planning and the other tools. */
+  realAfterCosts: number;
+  nominalAfterCosts: number;
   nominalArithmetic: number;
-  /** Lowest and highest single view after costs (real geometric). */
+  /** Lowest and highest single view, before costs (nominal geometric, like the headline). */
   range: { low: number; high: number };
-  /** 10th-90th percentile of the realized real compound return over the horizon. */
-  outcomes: { low: number; high: number };
 }
