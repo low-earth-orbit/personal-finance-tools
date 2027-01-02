@@ -46,6 +46,13 @@ test("allocator requires input review before showing the split", async ({ page }
   await expect(page.getByText(/Uses 2026 federal, New Brunswick/)).toBeVisible();
 });
 
+test("a tool links to its methodology page", async ({ page }) => {
+  await page.goto("/swr");
+  await page.getByRole("link", { name: "full methodology" }).click();
+  await expect(page).toHaveURL(/\/methodology\/swr$/);
+  await expect(page.getByRole("heading", { name: "Check your results" })).toBeVisible();
+});
+
 test("loads the calculator and renders the net worth chart", async ({ page }) => {
   await page.goto("/rent-vs-buy");
 

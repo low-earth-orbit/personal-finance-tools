@@ -1,8 +1,5 @@
-import { Anchor, Text } from "@mantine/core";
+import { Text } from "@mantine/core";
 import ToolNotes from "@/components/shared/ToolNotes";
-
-const METHODOLOGY_URL =
-  "https://github.com/low-earth-orbit/personal-finance-tools/blob/main/docs/withdrawal-strategies/methodology.md";
 
 /** Plain-language method and caveats under the tool. */
 const Notes = () => {
@@ -64,11 +61,7 @@ const Notes = () => {
         Every method is fixed to the retirement length you enter, and only variable percentage sets
         its withdrawals from the years left (guardrails just stops cutting near the end). Taxes,
         fees, pensions and changes in your spending needs are left out. Treat the results as a
-        comparison of the methods under one model, not as a forecast; see the{" "}
-        <Anchor href={METHODOLOGY_URL} target="_blank" rel="noreferrer">
-          methodology notes
-        </Anchor>
-        .
+        comparison of the methods under one model, not as a forecast.
       </Text>
     </ToolNotes>
   );

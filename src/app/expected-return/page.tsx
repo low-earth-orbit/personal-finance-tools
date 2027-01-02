@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Header from "@/components/shared/Header";
+import MethodologyLink from "@/components/shared/MethodologyLink";
 import Footer from "@/components/shared/Footer";
 import ExpectedReturnApp from "@/components/expected-return/ExpectedReturnApp";
 import Notes from "@/components/expected-return/Notes";
@@ -23,6 +24,7 @@ export default function ExpectedReturnPage() {
       <main>
         <ExpectedReturnApp />
         <Notes />
+        <MethodologyLink tool="/expected-return" />
       </main>
       <Footer />
     </>

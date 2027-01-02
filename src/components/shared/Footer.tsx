@@ -1,4 +1,7 @@
+"use client";
+
 import { Anchor, Container, Stack, Text } from "@mantine/core";
+import Link from "next/link";
 
 const Footer = () => {
   const currentYear = new Date().getFullYear();
@@ -14,13 +17,9 @@ const Footer = () => {
           <Anchor href="https://leohong.dev" target="_blank" rel="noreferrer">
             Leo Hong
           </Anchor>{" "}
-          · Source on{" "}
-          <Anchor
-            href="https://github.com/low-earth-orbit/personal-finance-tools"
-            target="_blank"
-            rel="noreferrer"
-          >
-            GitHub
+          ·{" "}
+          <Anchor component={Link} href="/methodology">
+            Methodology
           </Anchor>
         </Text>
       </Stack>

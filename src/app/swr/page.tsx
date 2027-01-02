@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Header from "@/components/shared/Header";
+import MethodologyLink from "@/components/shared/MethodologyLink";
 import Footer from "@/components/shared/Footer";
 import Notes from "@/components/swr/Notes";
 import SwrApp from "@/components/swr/SwrApp";
@@ -23,6 +24,7 @@ export default function SwrPage() {
       <main>
         <SwrApp />
         <Notes />
+        <MethodologyLink tool="/swr" />
       </main>
       <Footer />
     </>
