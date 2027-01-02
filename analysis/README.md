@@ -4,6 +4,7 @@ Python research and validation code is grouped by calculator domain:
 
 | Folder | Purpose |
 | --- | --- |
+| [`currency/`](./currency/) | Backtest of exchange rate forecasts from inflation, price levels and GDP per capita |
 | [`glide_path/`](./glide_path/) | Glide-path engine (markets, simulator, recommender), CLI, and research sweeps |
 | [`retirement/`](./retirement/) | Retirement-model validation, JST safe-withdrawal-rate analysis and the withdrawal-strategy comparison |
 | [`shared/`](./shared/) | Shared JST loading, CPI deflation, bootstrap utilities, and geometric↔arithmetic return conversion |
@@ -45,6 +46,9 @@ python3 -m analysis.retirement.jst_swr_bootstrap
 
 # Withdrawal strategies: constant dollar vs floor and ceiling vs guardrails
 python3 -m analysis.retirement.withdrawal_strategies
+
+# Currency forecast backtest
+python3 -m analysis.currency.backtest
 
 # Python analysis tests
 python3 -m unittest discover -s analysis/tests -p 'test*.py'
