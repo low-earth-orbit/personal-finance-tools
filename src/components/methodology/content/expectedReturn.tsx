@@ -80,20 +80,22 @@ function Reference() {
         ]}
       />
       <DataTable
-        caption="Results after costs, default inputs"
+        caption="Results, default inputs (before costs unless stated)"
         head={["Figure", "Value"]}
         rows={[
-          ["Expected real compound return", pct(result.realGeometric, 3)],
+          ["Real compound return R", pct(result.realGeometric, 3)],
           [
-            "Lowest and highest view",
+            "Lowest and highest view, nominal",
             `${pct(result.range.low, 3)} to ${pct(result.range.high, 3)}`,
           ],
           [
-            `Likely range over ${DEFAULTS.horizon} years`,
+            `Likely range over ${DEFAULTS.horizon} years, real`,
             `${pct(result.outcomes.low, 3)} to ${pct(result.outcomes.high, 3)}`,
           ],
-          ["Nominal compound return", pct(result.nominalGeometric, 3)],
+          ["Nominal compound return N (headline)", pct(result.nominalGeometric, 3)],
           ["Nominal average return", pct(result.nominalArithmetic, 3)],
+          ["Real compound return after costs", pct(result.realAfterCosts, 3)],
+          ["Nominal compound return after costs", pct(result.nominalAfterCosts, 3)],
         ]}
       />
     </>
@@ -217,13 +219,23 @@ CAPE reversion = yield + growth + drag + lift`}
               Average the regions with the portfolio weights, for the blend and for each view.
             </li>
             <li>
-              Subtract costs: fund MER plus withholding tax drag. This is the headline figure R.
+              The portfolio blend is the real return R, before costs; the headline N below is R with
+              inflation added. For the figure after costs, subtract the fund MER and the withholding
+              tax drag.
             </li>
-            <li>The range of views is the lowest and highest portfolio view, each after costs.</li>
+            <li>
+              The range of views is the lowest and highest portfolio view, before costs, converted
+              to nominal like N below.
+            </li>
           </ol>
+          <p>
+            Published forecasts are usually before fees, so compare them with N. Plan on the figure
+            after costs, because that is what a fund holder keeps.
+          </p>
           <p>The other figures follow from R, inflation i, volatility σ and the horizon H:</p>
           <Formula>
             {`nominal compound N = (1 + R)(1 + i) − 1
+nominal after costs = (1 + R − costs)(1 + i) − 1
 average return of a compound return g:  q = (1 + g)²,
    avg(g) = √( (q + √(q² + 4 q σ²)) / 2 ) − 1
 nominal average = avg(N)

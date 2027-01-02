@@ -15,14 +15,16 @@ describe("Expected return Result", () => {
       <Result result={computeExpectedReturn(DEFAULTS)} input={DEFAULTS} paused={false} />,
     );
 
-    expect(screen.getByRole("heading", { name: "4.1% a year" })).toBeInTheDocument();
-    expect(
-      screen.getByText(/five views range from 3\.2% to 5\.6% after costs/),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "6.6% a year" })).toBeInTheDocument();
+    expect(screen.getByText(/five views range from 5\.8% to 8\.1% nominal/)).toBeInTheDocument();
     const figure = (label: string) => within(screen.getByText(label).closest("div")!);
-    expect(figure("Nominal, compound").getByText("6.3%")).toBeInTheDocument();
-    expect(figure("Nominal, arithmetic").getByText("7.1%")).toBeInTheDocument();
-    expect(figure("Likely range, real").getByText("0.6% to 7.8%")).toBeInTheDocument();
+    expect(screen.getByText("4.4% real, after 2.1% inflation")).toBeInTheDocument();
+    expect(figure("Nominal, arithmetic").getByText("7.4%")).toBeInTheDocument();
+    expect(figure("Likely range, real").getByText("0.9% to 8.1%")).toBeInTheDocument();
+
+    expect(
+      screen.getByText(/^After costs: 6\.3% nominal, 4\.1% real \(0\.34% MER/),
+    ).toBeInTheDocument();
 
     const table = screen.getByRole("table", { name: /By region and view/ });
     const usRow = within(table).getByText("US").closest("tr")!;
@@ -38,6 +40,6 @@ describe("Expected return Result", () => {
   it("flags a paused result while keeping it visible", () => {
     renderWithMantine(<Result result={computeExpectedReturn(DEFAULTS)} input={DEFAULTS} paused />);
     expect(screen.getByText("Update paused: fix the highlighted fields.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "4.1% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "6.6% a year" })).toBeInTheDocument();
   });
 });

@@ -34,7 +34,7 @@ export default function Result({ result, input, paused }: Props) {
       )}
 
       <Stack gap="xs" pt="md" style={{ borderTop: "1px solid var(--pf-ink)" }}>
-        <Eyebrow>Expected equity return · real, compound, after costs</Eyebrow>
+        <Eyebrow>Expected equity return · nominal, compound, before costs</Eyebrow>
         <Group gap="md" align="baseline" wrap="wrap">
           <Title
             order={2}
@@ -45,23 +45,26 @@ export default function Result({ result, input, paused }: Props) {
             c="ledger"
             style={{ letterSpacing: "-0.04em" }}
           >
-            {formatRate(result.realGeometric)} a year
+            {formatRate(result.nominalGeometric)} a year
           </Title>
           <Text fz="lg">over {input.horizon} years</Text>
         </Group>
+        <Text ff="var(--pf-font-figures)">
+          {formatRate(result.realGeometric)} real, after {input.inflation}% inflation
+        </Text>
+        <Text size="sm" c="dimmed" ff="var(--pf-font-figures)">
+          After costs: {formatRate(result.nominalAfterCosts)} nominal,{" "}
+          {formatRate(result.realAfterCosts)} real ({formatRate(result.costs, 2)} MER and
+          withholding tax)
+        </Text>
         <Text maw="46rem">
           The five views range from {formatRate(result.range.low)} to{" "}
-          {formatRate(result.range.high)} after costs. That spread is how much the methods disagree;
+          {formatRate(result.range.high)} nominal. That spread is how much the methods disagree;
           what you actually earn can land well outside it, as the likely range below shows.
         </Text>
       </Stack>
 
       <FigureStrip>
-        <Figure
-          label="Nominal, compound"
-          value={formatRate(result.nominalGeometric)}
-          note={`With ${input.inflation}% inflation`}
-        />
         <Figure
           label="Nominal, arithmetic"
           value={formatRate(result.nominalArithmetic)}
@@ -72,12 +75,12 @@ export default function Result({ result, input, paused }: Props) {
           value={`${formatRate(result.outcomes.low)} to ${formatRate(result.outcomes.high)}`}
           note={`8 in 10 outcomes over ${input.horizon} years, allowing for error in the headline`}
         />
-        <Figure label="Costs" value={formatRate(result.costs, 2)} note="MER + withholding drag" />
       </FigureStrip>
       <Text size="sm" c="dimmed" maw="46rem">
-        Tools that ask for a nominal compound (geometric) return take the{" "}
-        {formatRate(result.nominalGeometric)} figure. Use the arithmetic figure only where a tool
-        asks for an average annual return.
+        The headline, ranges and arithmetic figure are before costs, like most published forecasts.
+        For your own plan, or a tool that asks for a nominal compound (geometric) return, use the
+        after-costs {formatRate(result.nominalAfterCosts)}. Use the arithmetic figure, less costs,
+        only where a tool asks for an average annual return.
       </Text>
 
       <Stack gap="xs">

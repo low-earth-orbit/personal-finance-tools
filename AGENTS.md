@@ -62,7 +62,7 @@ No peer-review step: do not spawn reviewer/verifier subagents or second-opinion 
 | `/allocator` | Where to invest: TFSA, RRSP or Non-Reg? | Invests one lump sum now across TFSA, RRSP, and non-registered accounts |
 | `/swr` | Safe withdrawal rates | SWR table by stock/bond mix × horizon from user CMAs; simulated (VR(10) dynamics) or historical sequences (JST block bootstrap) |
 | `/withdrawal-strategies` | Withdrawal strategies | Constant dollar vs floor and ceiling vs dynamic spending (Vanguard) vs guardrails (Guyton-Klinger) vs variable percentage over the same markets, from the `/swr` return models (simulated VR(10) dynamics or historical sequences); user-set mix, horizon and rule parameters; safe rate, cut-limited safe rate, income cuts, money left |
-| `/expected-return` | Expected stock returns | Real compound equity return per region from user inputs: yield + growth, CAPE reversion, earnings yield, real bond yield + ERP, history; blended, after costs |
+| `/expected-return` | Expected stock returns | Real compound equity return per region from user inputs: yield + growth, CAPE reversion, earnings yield, real bond yield + ERP, history; blended; headline nominal and before costs, with the after-costs figure beside it |
 
 **New tool pattern:** `src/app/<tool>/` + `src/components/<tool>/`. Reuse `src/components/shared/` and `src/utils/`. Import alias: `@/` → `./src/`.
 

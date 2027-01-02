@@ -85,31 +85,35 @@ The views overlap. Yield + growth, CAPE reversion and earnings yield all rest on
 
 The horizon already enters through the CAPE drag, so the weights don't change with it.
 
-Weight presets fill in the five weights. The institutional comparisons are approximate: they say which views a method leans on, not that it is that institution's model. Results are with the Nov–Dec 2026 defaults, real and after costs.
+Weight presets fill in the five weights. The institutional comparisons are approximate: they say which views a method leans on, not that it is that institution's model. Results are with the Nov–Dec 2026 defaults, nominal and before costs.
 
 | Preset | Yield + growth | CAPE reversion | Earnings yield | Bond + premium | History | Result | Leans like |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Equal (default) | 20 | 20 | 20 | 20 | 20 | 4.1% | Equal-weight forecast combination ([Rapach, Strauss and Zhou 2010](https://doi.org/10.1093/rfs/hhp063)) |
-| Planner-style | 0 | 0 | 50 | 0 | 50 | 4.0% | The two inputs of [FP Canada's 2026 guidelines](https://institutpf.org/assets/Documents/Normes-projection/InstituteFP-PAG2026.pdf) that have a matching view here: history and the Shiller earnings yield (see below) |
-| Asset-manager-style | 60 | 40 | 0 | 0 | 0 | 3.5% | Building blocks with partial reversion: J.P. Morgan LTCMA, BlackRock, Morningstar |
+| Equal (default) | 20 | 20 | 20 | 20 | 20 | 6.6% | Equal-weight forecast combination ([Rapach, Strauss and Zhou 2010](https://doi.org/10.1093/rfs/hhp063)) |
+| Planner-style | 0 | 0 | 50 | 0 | 50 | 6.5% | The two inputs of [FP Canada's 2026 guidelines](https://institutpf.org/assets/Documents/Normes-projection/InstituteFP-PAG2026.pdf) that have a matching view here: history and the Shiller earnings yield (see below) |
+| Asset-manager-style | 60 | 40 | 0 | 0 | 0 | 6.0% | Building blocks with partial reversion: J.P. Morgan LTCMA, BlackRock, Morningstar |
 
-FP Canada's 2026 guidelines weight five sources at 20% each: the QPP and CPP actuarial reports, an industry survey, 50 years of history and the Shiller earnings yield. The first three are published forecasts with no matching view, so the Planner-style preset splits evenly between the other two (its history view goes back to 1900, not 50 years). The guidelines' own figures are 6.3% for Canada, 6.4% US, 6.6% developed and 7.5% emerging, nominal, compound and before fees. At the default region weights and 2.1% inflation that is about 4.3% real, or 4.0% after this tool's costs. They include a deliberate 0.5-point safety margin; without it, 4.5% after costs. The preset's 4.0% matches the published figures.
+FP Canada's 2026 guidelines weight five sources at 20% each: the QPP and CPP actuarial reports, an industry survey, 50 years of history and the Shiller earnings yield. The first three are published forecasts with no matching view, so the Planner-style preset splits evenly between the other two (its history view goes back to 1900, not 50 years). The guidelines' own figures are 6.3% for Canada, 6.4% US, 6.6% developed and 7.5% emerging, nominal, compound and before fees. At the default region weights and 2.1% inflation that is about 4.3% real. They include a deliberate 0.5-point safety margin; without it, 4.8%. The preset's 4.3% real (6.5% nominal) matches the published figures.
 
-Asset-manager-style sits well below the other two because it uses only yield + growth and CAPE reversion, and neither history nor bond + premium, the highest. The presets span 3.5–4.1% and the single views 3.2–5.6%, so beliefs about valuations and bond yields drive the answer. A history-tilted preset was left out: forecast-combination research supports equal weights and modest tilts toward the historical mean about equally, and with these inputs it differed from Equal by 0.1%. Single-camp presets (no reversion like AQR, full reversion like GMO) were left out: the evidence favours combining, and custom weights cover them.
+Asset-manager-style sits well below the other two because it uses only yield + growth and CAPE reversion, and neither history nor bond + premium, the highest. The presets span 6.0–6.6% nominal and the single views 5.8–8.1%, so beliefs about valuations and bond yields drive the answer. A history-tilted preset was left out: forecast-combination research supports equal weights and modest tilts toward the historical mean about equally, and with these inputs it differed from Equal by 0.1%. Single-camp presets (no reversion like AQR, full reversion like GMO) were left out: the evidence favours combining, and custom weights cover them.
 
 With these defaults the blend counts roughly 0.20 × 87.5% ≈ 18% of each CAPE gap closing over 30 years through the CAPE reversion view. The earnings-yield view also reflects valuations (a high CAPE means a low yield) without assuming reversion, so the blend sits between no reversion (AQR's base case, Damodaran) and the partial normalization in JPMorgan's and Research Affiliates' building blocks, and well short of GMO's full reversion.
 
 ## Costs and conversions
 
 ```
-real (headline) = portfolio blend − (MER + foreign withholding drag)
-nominal geometric = (1 + real)(1 + inflation) − 1
+real            = portfolio blend
+after costs     = portfolio blend − (MER + foreign withholding drag)
+nominal geometric (headline) = (1 + real)(1 + inflation) − 1
+nominal after costs = (1 + after costs)(1 + inflation) − 1
 nominal arithmetic = geometricToArithmetic(nominal geometric, volatility)   // src/utils/returns.ts
-range = [min, max] of the five portfolio views, after costs
+range = [min, max] of the five portfolio views, before costs, converted to nominal
 likely range = (1 + real) · exp(± 1.2816 · √(σ_log² / H + 0.015²)) − 1       // 10th–90th percentile
 ```
 
-The two ranges answer different questions. The view range shows how far the methods disagree about the _expected_ return. The likely range shows what an investor might actually earn over the horizon `H`: 8 in 10 outcomes, combining independent lognormal years at the input volatility with error in the headline itself. That error is a fixed 1.5% standard error (`ESTIMATE_ERROR`), about what a century of returns leaves on the historical mean. It does not shrink with the horizon, and it stands in for the blend's own error, which is unknown. Without it the default range would be 1.1–7.2%. The slight mean reversion in stocks (10-year variance ratio about 0.91) would narrow it a little. `σ_log` is the log-return volatility implied by the input volatility, so uncertainty in inflation is not separated out.
+The headline is nominal and before costs, because published forecasts usually are (FP Canada says fees must then be subtracted). The real figure is shown under it. The after-costs figure comes next and is the one to carry into the other tools: none has a fee input, and Rent vs Buy asks for a return after fund fees.
+
+The two ranges answer different questions. The view range shows how far the methods disagree about the _expected_ return. The likely range shows what an investor might actually earn over the horizon `H`: 8 in 10 outcomes, combining independent lognormal years at the input volatility with error in the headline itself. That error is a fixed 1.5% standard error (`ESTIMATE_ERROR`), about what a century of returns leaves on the historical mean. It does not shrink with the horizon, and it stands in for the blend's own error, which is unknown. Without it the default range would be 1.5–7.5%. The slight mean reversion in stocks (10-year variance ratio about 0.91) would narrow it a little. `σ_log` is the log-return volatility implied by the input volatility, so uncertainty in inflation is not separated out.
 
 Defaults: MER 0.20%, withholding 0.14%, inflation 2.1%, volatility 13%. Foreign withholding tax is lost in a TFSA or RRSP; in a non-registered account the fund reports it on the T3 as foreign tax paid and most of it is recoverable through the foreign tax credit, so the drag there is close to 0. Withholding one level further down (a fund holding a US-listed ETF) is lost in every account.
 
@@ -139,9 +143,9 @@ Market-based defaults were taken between Nov 12 and Dec 31, 2026. Refresh the fi
 
 The 0.14% drag comes from the same yields: US 45% × 1.1% × 15% = 0.07%; developed 18% × 2.8% × 6–10% = 0.03–0.05%; emerging 7% × 2.8% × 10–24% = 0.02–0.05%, the top of that range allowing for two layers of tax (VEE holds a US-listed fund). The total is 0.12–0.17%. The effective rates outside the US are estimates. Published figures of about 0.22% date from when yields were higher.
 
-With these defaults: 4.1% real after costs (views 3.2–5.6%, likely range 0.6–7.8% over 30 years), 6.3% nominal compound, 7.1% nominal arithmetic. The bond + premium view (5.9% before costs) is the highest: it doesn't see today's high CAPE. The US earnings yield (2.7%) and CAPE reversion (3.1%) sit at the other end.
+With these defaults, before costs: 6.6% nominal compound (views 5.8–8.1%), 4.4% real (likely range 0.9–8.1% over 30 years), 7.4% nominal arithmetic. After costs: 6.3% nominal, 4.1% real. The bond + premium view (5.9% before costs) is the highest: it doesn't see today's high CAPE. The US earnings yield (2.7%) and CAPE reversion (3.1%) sit at the other end.
 
-**Cross-check against published forecasts**, at the default region weights and after the 0.34% of costs, nominal: FP Canada 2026 6.1% (6.6% without its 0.5-point safety margin), AQR 2026 6.1–6.3% (it does not cover Canada, so that part is a guess of 4.2–4.9% real), PWL Capital 2026 about 6.4% (30 years; taken from press coverage, not its report). J.P. Morgan's 2027 figure for global stocks is higher: 7.5% in USD over 10–15 years, before costs.
+**Cross-check against published forecasts**, at the default region weights, nominal and before costs, against 6.6% here: FP Canada 2026 6.5% (7.0% without its 0.5-point safety margin), AQR 2026 6.4–6.7% (it does not cover Canada, so that part is a guess of 4.2–4.9% real), PWL Capital 2026 about 6.7% (30 years; taken from press coverage, not its report). J.P. Morgan's 2027 figure for global stocks is higher: 7.5% in USD over 10–15 years.
 
 ## Left out
 

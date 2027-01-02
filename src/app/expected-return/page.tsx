@@ -17,7 +17,7 @@ export default function ExpectedReturnPage() {
     <>
       <Header
         title="Expected Stock Returns"
-        subtitle="What return should you plan on for a global stock portfolio? Built from yields, earnings growth, valuations and history, after fund costs."
+        subtitle="What return can you expect from a global stock portfolio? Built from yields, earnings growth, valuations and history, before and after fund costs."
         showHomeLink
         status="preview"
       />

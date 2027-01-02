@@ -204,9 +204,11 @@ export function computeExpectedReturn(input: ExpectedReturnInput): ExpectedRetur
   };
 
   const costs = pct(input.mer) + pct(input.withholding);
-  const realGeometric = portfolio.blended - costs;
-  const nominalGeometric = (1 + realGeometric) * (1 + pct(input.inflation)) - 1;
-  const viewsAfterCosts = VIEWS.map(({ key }) => portfolio[key] - costs);
+  const realGeometric = portfolio.blended;
+  const realAfterCosts = realGeometric - costs;
+  const toNominal = (real: number) => (1 + real) * (1 + pct(input.inflation)) - 1;
+  const nominalGeometric = toNominal(realGeometric);
+  const views = VIEWS.map(({ key }) => toNominal(portfolio[key]));
 
   return {
     regions,
@@ -214,8 +216,10 @@ export function computeExpectedReturn(input: ExpectedReturnInput): ExpectedRetur
     costs,
     realGeometric,
     nominalGeometric,
+    realAfterCosts,
+    nominalAfterCosts: toNominal(realAfterCosts),
     nominalArithmetic: geometricToArithmetic(nominalGeometric, pct(input.volatility)),
-    range: { low: Math.min(...viewsAfterCosts), high: Math.max(...viewsAfterCosts) },
+    range: { low: Math.min(...views), high: Math.max(...views) },
     outcomes: outcomeRange(realGeometric, pct(input.volatility), input.horizon),
   };
 }

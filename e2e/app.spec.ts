@@ -174,9 +174,9 @@ test("expected return tool recomputes from user inputs", async ({ page }) => {
   await page.goto("/expected-return");
 
   await expect(page.getByRole("heading", { name: "Expected Stock Returns" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "4.1% a year" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "6.6% a year" })).toBeVisible();
   await expect(page.getByRole("table", { name: /By region and view/ })).toBeVisible();
 
   await page.getByRole("textbox", { name: "Long-run real return" }).fill("6");
-  await expect(page.getByRole("heading", { name: "4.3% a year" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "6.8% a year" })).toBeVisible();
 });

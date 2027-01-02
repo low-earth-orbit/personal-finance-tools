@@ -95,18 +95,19 @@ export default function Notes() {
           ).
         </Point>
         <Point heading="Costs and conversions.">
-          The fund MER plus foreign withholding tax on dividends come off the blend. Withholding is
-          lost in a TFSA or RRSP but mostly recoverable through the foreign tax credit in a
-          non-registered account, so lower it there. The nominal figure compounds your inflation
-          rate on top; the arithmetic figure converts it with your volatility. Even with a century
-          of data, the average return is only known to about ±1.5%, and your own result also depends
-          on luck: the likely range shows 8 in 10 outcomes, combining that error with independent
-          years at your volatility. Check plans against its low end. Published assumptions, such as
-          FP Canada’s{" "}
+          The headline is nominal and before costs, like most published forecasts. The after-costs
+          figure takes off the fund MER plus foreign withholding tax on dividends; use it for your
+          own plan. Withholding is lost in a TFSA or RRSP but mostly recoverable through the foreign
+          tax credit in a non-registered account, so lower it there. It compounds your inflation
+          rate on top of the blended real return; the arithmetic figure converts it with your
+          volatility. Even with a century of data, the average return is only known to about ±1.5%,
+          and your own result also depends on luck: the likely range shows 8 in 10 outcomes,
+          combining that error with independent years at your volatility. It is before costs too.
+          Check plans against its low end, less costs. Published assumptions, such as FP Canada’s{" "}
           <Source href="https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf">
             Projection Assumption Guidelines
           </Source>
-          , are a good cross-check.
+          , are a good cross-check. They are usually before fees, so compare them with the headline.
         </Point>
       </ToolNotes>
 

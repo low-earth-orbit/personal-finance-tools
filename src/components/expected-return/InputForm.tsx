@@ -34,7 +34,7 @@ interface Props {
   onRegionChange: OnRegionChange;
   onChange: OnGlobalChange;
   onWeightsChange: (weights: ViewWeights) => void;
-  /** Real return after costs each weight preset gives with the other inputs; null while invalid. */
+  /** Nominal return before costs each weight preset gives with the other inputs; null while invalid. */
   presetReturns: Record<WeightPresetId, number> | null;
   onReset: () => void;
 }
@@ -243,7 +243,7 @@ export default function InputForm({
               <Stack gap={4} className={`${fieldRowClasses.frame} ${fieldRowClasses.block}`}>
                 <FieldHeader
                   label="Preset"
-                  labelHelperText="Each preset fills in the five weights below. The figure on each button is the real return after costs it gives with your other inputs, so the spread shows how much the answer depends on which views you trust. Editing a weight makes the weights custom."
+                  labelHelperText="Each preset fills in the five weights below. The figure on each button is the nominal return before costs it gives with your other inputs, so the spread shows how much the answer depends on which views you trust. Editing a weight makes the weights custom."
                   description={preset?.description ?? "Custom weights."}
                 />
                 <Group gap={6} mt={6} role="group" aria-label="View weight preset">

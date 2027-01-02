@@ -229,21 +229,26 @@ describe("computeExpectedReturn", () => {
     expect(Math.abs(gross - mer - withholding - 1.5)).toBeLessThan(0.1);
   });
 
-  it("subtracts MER and withholding drag from the headline and the view range", () => {
+  it("keeps the headline and view range before costs and subtracts MER and withholding beside them", () => {
     const result = computeExpectedReturn(DEFAULTS);
     expect(result.costs).toBeCloseTo(0.0034, 12);
-    expect(result.realGeometric).toBeCloseTo(result.portfolio.blended - 0.0034, 12);
+    expect(result.realGeometric).toBe(result.portfolio.blended);
+    expect(result.realAfterCosts).toBeCloseTo(result.portfolio.blended - 0.0034, 12);
     const { market, valuation, earningsYield, riskPremium, history } = result.portfolio;
     const views = [market, valuation, earningsYield, riskPremium, history];
-    expect(result.range.low).toBeCloseTo(Math.min(...views) - 0.0034, 12);
-    expect(result.range.high).toBeCloseTo(Math.max(...views) - 0.0034, 12);
-    expect(result.range.low).toBeLessThanOrEqual(result.realGeometric);
-    expect(result.range.high).toBeGreaterThanOrEqual(result.realGeometric);
+    expect(result.range.low).toBeCloseTo((1 + Math.min(...views)) * 1.021 - 1, 12);
+    expect(result.range.high).toBeCloseTo((1 + Math.max(...views)) * 1.021 - 1, 12);
+    expect(result.range.low).toBeLessThanOrEqual(result.nominalGeometric);
+    expect(result.range.high).toBeGreaterThanOrEqual(result.nominalGeometric);
   });
 
   it("compounds inflation onto the real return and converts to arithmetic with volatility", () => {
     const result = computeExpectedReturn(DEFAULTS);
     expect(result.nominalGeometric).toBeCloseTo((1 + result.realGeometric) * 1.021 - 1, 12);
+    expect(result.nominalAfterCosts).toBeCloseTo(
+      (1 + result.realGeometric - result.costs) * 1.021 - 1,
+      12,
+    );
     expect(result.nominalArithmetic).toBeCloseTo(
       geometricToArithmetic(result.nominalGeometric, 0.13),
       12,
