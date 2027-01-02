@@ -17,10 +17,9 @@ describe("Expected return Result", () => {
 
     expect(screen.getByRole("heading", { name: "6.6% a year" })).toBeInTheDocument();
     expect(screen.getByText(/five views range from 5\.8% to 8\.1% nominal/)).toBeInTheDocument();
-    const figure = (label: string) => within(screen.getByText(label).closest("div")!);
     expect(screen.getByText("4.4% real, after 2.1% inflation")).toBeInTheDocument();
-    expect(figure("Nominal, arithmetic").getByText("7.4%")).toBeInTheDocument();
-    expect(figure("Likely range, real").getByText("0.9% to 8.1%")).toBeInTheDocument();
+    expect(screen.getByText(/use 7\.4% less costs/)).toBeInTheDocument();
+    expect(screen.queryByText(/Likely range/)).not.toBeInTheDocument();
 
     expect(
       screen.getByText(/^After costs: 6\.3% nominal, 4\.1% real \(0\.34% MER/),
@@ -28,11 +27,12 @@ describe("Expected return Result", () => {
 
     const table = screen.getByRole("table", { name: /By region and view/ });
     const usRow = within(table).getByText("US").closest("tr")!;
-    expect(within(usRow).getByText(/CAPE 40 → 26\.5 · −0\.69%\/yr/)).toBeInTheDocument();
-    // CAPE reversion, earnings yield (1.075 / 40) and bond + premium (2.9% + 3.0%).
-    expect(within(usRow).getByText("3.1%")).toBeInTheDocument();
-    expect(within(usRow).getByText("2.7%")).toBeInTheDocument();
-    expect(within(usRow).getByText("5.9%")).toBeInTheDocument();
+    expect(within(usRow).getByText(/CAPE 40 → 26\.5 · −0\.70%\/yr/)).toBeInTheDocument();
+    // CAPE reversion, earnings yield (1.075 / 40) and bond + premium (2.9% + 3.0%),
+    // each with 2.1% inflation added.
+    expect(within(usRow).getByText("5.3%")).toBeInTheDocument();
+    expect(within(usRow).getByText("4.8%")).toBeInTheDocument();
+    expect(within(usRow).getByText("8.1%")).toBeInTheDocument();
     expect(within(table).getByText("Portfolio")).toBeInTheDocument();
     expect(screen.queryByText(/Update paused/)).not.toBeInTheDocument();
   });

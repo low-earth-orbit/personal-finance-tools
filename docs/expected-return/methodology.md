@@ -108,16 +108,15 @@ nominal geometric (headline) = (1 + real)(1 + inflation) − 1
 nominal after costs = (1 + after costs)(1 + inflation) − 1
 nominal arithmetic = geometricToArithmetic(nominal geometric, volatility)   // src/utils/returns.ts
 range = [min, max] of the five portfolio views, before costs, converted to nominal
-likely range = (1 + real) · exp(± 1.2816 · √(σ_log² / H + 0.015²)) − 1       // 10th–90th percentile
 ```
 
-The headline is nominal and before costs, because published forecasts usually are (FP Canada says fees must then be subtracted). The real figure is shown under it. The after-costs figure comes next and is the one to carry into the other tools: none has a fee input, and Rent vs Buy asks for a return after fund fees.
+The headline is nominal and before costs, because published forecasts usually are (FP Canada says fees must then be subtracted). The real figure is shown under it; the region table is nominal too, with each real view converted the same way. The after-costs figure comes next and is the one to carry into the other tools: none has a fee input, and Rent vs Buy asks for a return after fund fees.
 
-The two ranges answer different questions. The view range shows how far the methods disagree about the _expected_ return. The likely range shows what an investor might actually earn over the horizon `H`: 8 in 10 outcomes, combining independent lognormal years at the input volatility with error in the headline itself. That error is a fixed 1.5% standard error (`ESTIMATE_ERROR`), about what a century of returns leaves on the historical mean. It does not shrink with the horizon, and it stands in for the blend's own error, which is unknown. Without it the default range would be 1.5–7.5%. The slight mean reversion in stocks (10-year variance ratio about 0.91) would narrow it a little. `σ_log` is the log-return volatility implied by the input volatility, so uncertainty in inflation is not separated out.
+The view range shows how far the methods disagree about the _expected_ return, not what an investor might earn. The tool used to show a 10th–90th percentile range of outcomes as well (0.9–8.1% real over 30 years at the defaults). It was removed: it was too wide to help choose a planning return, and the retirement and withdrawal tools simulate market luck directly.
 
 Defaults: MER 0.20%, withholding 0.14%, inflation 2.1%, volatility 13%. Foreign withholding tax is lost in a TFSA or RRSP; in a non-registered account the fund reports it on the T3 as foreign tax paid and most of it is recoverable through the foreign tax credit, so the drag there is close to 0. Withholding one level further down (a fund holding a US-listed ETF) is lost in every account.
 
-Volatility is used only for the arithmetic conversion and the likely range. The other tools on the site take nominal geometric returns.
+Volatility is used only for the arithmetic conversion. The other tools on the site take nominal geometric returns.
 
 ## Defaults and data sources
 
@@ -143,7 +142,7 @@ Market-based defaults were taken between Nov 12 and Dec 31, 2026. Refresh the fi
 
 The 0.14% drag comes from the same yields: US 45% × 1.1% × 15% = 0.07%; developed 18% × 2.8% × 6–10% = 0.03–0.05%; emerging 7% × 2.8% × 10–24% = 0.02–0.05%, the top of that range allowing for two layers of tax (VEE holds a US-listed fund). The total is 0.12–0.17%. The effective rates outside the US are estimates. Published figures of about 0.22% date from when yields were higher.
 
-With these defaults, before costs: 6.6% nominal compound (views 5.8–8.1%), 4.4% real (likely range 0.9–8.1% over 30 years), 7.4% nominal arithmetic. After costs: 6.3% nominal, 4.1% real. The bond + premium view (5.9% before costs) is the highest: it doesn't see today's high CAPE. The US earnings yield (2.7%) and CAPE reversion (3.1%) sit at the other end.
+With these defaults, before costs: 6.6% nominal compound (views 5.8–8.1%), 4.4% real, 7.4% nominal arithmetic. After costs: 6.3% nominal, 4.1% real. The bond + premium view (8.1% nominal) is the highest: it doesn't see today's high CAPE. The US earnings yield (4.8%) and CAPE reversion (5.3%) sit at the other end.
 
 **Cross-check against published forecasts**, at the default region weights, nominal and before costs, against 6.6% here: FP Canada 2026 6.5% (7.0% without its 0.5-point safety margin), AQR 2026 6.4–6.7% (it does not cover Canada, so that part is a guess of 4.2–4.9% real), PWL Capital 2026 about 6.7% (30 years; taken from press coverage, not its report). J.P. Morgan's 2027 figure for global stocks is higher: 7.5% in USD over 10–15 years.
 
@@ -152,4 +151,4 @@ With these defaults, before costs: 6.6% nominal compound (views 5.8–8.1%), 4.4
 - **Black–Litterman equilibrium returns:** useful for relative regional returns, but adds machinery for four user-set regions.
 - **Diversification return across regions:** blending regional compound returns by weight leaves out the gain from lower portfolio volatility, roughly 0.2–0.4% a year for the first three views (16–21% regional volatility, correlations 0.6–0.8). It is left out to stay conservative and avoid more inputs.
 - **Published capital market assumptions** (FP Canada, PWL, Vanguard, Research Affiliates): they blend these same views, so they're a cross-check in the notes, not an input.
-- **Input-specific uncertainty:** the likely range uses one fixed standard error for the headline, whatever the inputs, weights or horizon.
+- **Uncertainty in the estimate and in outcomes:** the range shows disagreement across views only. The ±1.5% standard error of the historical mean and market luck are not modelled.

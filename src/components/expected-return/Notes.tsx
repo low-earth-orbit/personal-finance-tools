@@ -101,9 +101,8 @@ export default function Notes() {
           tax credit in a non-registered account, so lower it there. It compounds your inflation
           rate on top of the blended real return; the arithmetic figure converts it with your
           volatility. Even with a century of data, the average return is only known to about ±1.5%,
-          and your own result also depends on luck: the likely range shows 8 in 10 outcomes,
-          combining that error with independent years at your volatility. It is before costs too.
-          Check plans against its low end, less costs. Published assumptions, such as FP Canada’s{" "}
+          and your own result also depends on luck, so check a plan against lower returns too.
+          Published assumptions, such as FP Canada’s{" "}
           <Source href="https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf">
             Projection Assumption Guidelines
           </Source>

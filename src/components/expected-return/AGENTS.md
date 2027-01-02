@@ -11,10 +11,10 @@ Use one name per view in all user-facing text (labels, table, notes, presets, do
 - `Main.tsx` — state container, persists via `src/utils/expected-return/storage.ts` (`er_input`); computes on render; keeps the last valid inputs so an invalid edit pauses the result
 - `ExpectedReturnApp.tsx` — `"use client"` wrapper, lazy-loads Main (`ssr:false`)
 - `InputForm.tsx` — one accordion section per region, Canada first (weight, yields, growth, CAPE, target CAPE; aria-labels prefixed with the region), horizon & views (horizon, CAPE half-life, real yield, equity premium, history return), view weights (preset buttons from `WEIGHT_PRESETS`, each showing the result it gives with the current inputs; then the five fields, with a note on how the views overlap; editing a field makes the weights custom), costs & conversion
-- `Result.tsx` — headline (nominal, compound, before costs) with the real figure under it and the after-costs figures in small text, view range (nominal), arithmetic figure, region × view table with CAPE path and net CAPE effect; likely range of outcomes (10th–90th percentile, market luck plus estimate error)
+- `Result.tsx` — headline (nominal, compound, before costs) with the real figure under it and the after-costs figures in small text, view range (nominal), arithmetic figure, region × view table (nominal, before costs) with CAPE path and net CAPE effect
 - `Notes.tsx` — method summary and sources
 
 ## Engine (`src/utils/expected-return/`)
 
-- `engine.ts` — `VIEWS`, `marketConsistent`, `earningsYield`, `riskPremium`, `gapClosed`, `endCape`, `valuationDrag`, `yieldLift`, `outcomeRange`, `blendViews`, `regionViews`, `computeExpectedReturn`
+- `engine.ts` — `VIEWS`, `marketConsistent`, `earningsYield`, `riskPremium`, `gapClosed`, `endCape`, `valuationDrag`, `yieldLift`, `blendViews`, `regionViews`, `computeExpectedReturn`
 - `presets.ts` (example defaults, `REGION_IDS` with Canada first, `WEIGHT_PRESETS` + `matchWeightPreset`), `validation.ts` (field ranges; region and view weights must each sum to 100%), `storage.ts`, `format.ts`, `types.ts`

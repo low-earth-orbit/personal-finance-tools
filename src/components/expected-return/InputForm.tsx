@@ -339,7 +339,7 @@ export default function InputForm({
               <UserInputFormItem
                 {...field("volatility")}
                 suffix="%"
-                description="Yearly, in Canadian dollars. Used for the arithmetic figure and the likely range."
+                description="Yearly, in Canadian dollars. Used only for the arithmetic figure."
                 labelHelperText="Standard deviation of yearly returns. For an unhedged global stock portfolio held in Canadian dollars it has been around 12–14%, lower than in local currencies because the Canadian dollar tends to fall when stocks do."
               />
             </Stack>

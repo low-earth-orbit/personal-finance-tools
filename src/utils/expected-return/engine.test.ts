@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { geometricToArithmetic } from "@/utils/returns";
 import {
-  ESTIMATE_ERROR,
   blendViews,
   computeExpectedReturn,
   earningsYield,
   endCape,
   gapClosed,
   marketConsistent,
-  outcomeRange,
   regionViews,
   riskPremium,
   valuationDrag,
@@ -114,26 +112,6 @@ describe("yieldLift", () => {
       valuationDrag(cape, target, halfLife, years) +
       yieldLift(0.021, cape, target, halfLife, years);
     expect(Math.abs(view - simulated)).toBeLessThan(0.0005);
-  });
-});
-
-describe("outcomeRange", () => {
-  const logHalfWidth = (range: { low: number; high: number }) =>
-    Math.log((1 + range.high) / (1 + range.low)) / 2;
-
-  it("brackets the compound return and narrows with time", () => {
-    const ten = outcomeRange(0.04, 0.13, 10);
-    const forty = outcomeRange(0.04, 0.13, 40);
-    expect(ten.low).toBeLessThan(0.04);
-    expect(ten.high).toBeGreaterThan(0.04);
-    expect(logHalfWidth(forty)).toBeLessThan(logHalfWidth(ten));
-  });
-
-  it("adds estimate error, which time does not average out, to market luck", () => {
-    const luck = (years: number) =>
-      (logHalfWidth(outcomeRange(0.04, 0.13, years)) / 1.2816) ** 2 - ESTIMATE_ERROR ** 2;
-    expect(luck(10)).toBeCloseTo(4 * luck(40), 12);
-    expect(logHalfWidth(outcomeRange(0.04, 0.13, 1e9))).toBeCloseTo(1.2816 * ESTIMATE_ERROR, 6);
   });
 });
 

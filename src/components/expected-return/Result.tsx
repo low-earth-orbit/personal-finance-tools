@@ -1,6 +1,7 @@
 import { Alert, Group, Stack, Table, Text, Title } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
-import { Eyebrow, Figure, FigureStrip } from "@/components/shared/Figures";
+import { Eyebrow } from "@/components/shared/Figures";
+import { toNominal } from "@/utils/expected-return/engine";
 import { formatRate, formatSignedRate } from "@/utils/expected-return/format";
 import type { ExpectedReturnInput, ExpectedReturnResult } from "@/utils/expected-return/types";
 
@@ -24,6 +25,7 @@ export default function Result({ result, input, paused }: Props) {
   }
 
   const { portfolio } = result;
+  const nominal = (real: number) => toNominal(real, input.inflation);
 
   return (
     <Stack gap="lg">
@@ -59,32 +61,22 @@ export default function Result({ result, input, paused }: Props) {
         </Text>
         <Text maw="46rem">
           The five views range from {formatRate(result.range.low)} to{" "}
-          {formatRate(result.range.high)} nominal. That spread is how much the methods disagree;
-          what you actually earn can land well outside it, as the likely range below shows.
+          {formatRate(result.range.high)} nominal. That spread is how much the methods disagree, not
+          a range of outcomes: what you actually earn can land well above or below it, even over{" "}
+          {input.horizon} years.
         </Text>
       </Stack>
 
-      <FigureStrip>
-        <Figure
-          label="Nominal, arithmetic"
-          value={formatRate(result.nominalArithmetic)}
-          note={`At ${input.volatility}% volatility`}
-        />
-        <Figure
-          label="Likely range, real"
-          value={`${formatRate(result.outcomes.low)} to ${formatRate(result.outcomes.high)}`}
-          note={`8 in 10 outcomes over ${input.horizon} years, allowing for error in the headline`}
-        />
-      </FigureStrip>
       <Text size="sm" c="dimmed" maw="46rem">
-        The headline, ranges and arithmetic figure are before costs, like most published forecasts.
-        For your own plan, or a tool that asks for a nominal compound (geometric) return, use the
-        after-costs {formatRate(result.nominalAfterCosts)}. Use the arithmetic figure, less costs,
-        only where a tool asks for an average annual return.
+        The headline and the range are before costs, like most published forecasts. For your own
+        plan, or a tool that asks for a nominal compound (geometric) return, use the after-costs{" "}
+        {formatRate(result.nominalAfterCosts)}. Only where a tool asks for an average (arithmetic)
+        annual return, use {formatRate(result.nominalArithmetic)} less costs; it is higher because
+        of the {input.volatility}% volatility.
       </Text>
 
       <Stack gap="xs">
-        <Eyebrow id="er-breakdown">By region and view · real, compound, before costs</Eyebrow>
+        <Eyebrow id="er-breakdown">By region and view · nominal, compound, before costs</Eyebrow>
         <Table.ScrollContainer minWidth={640}>
           <Table aria-labelledby="er-breakdown">
             <Table.Thead>
@@ -107,43 +99,45 @@ export default function Result({ result, input, paused }: Props) {
                     <Text size="xs" c="dimmed" ff="var(--pf-font-figures)">
                       CAPE {formatCape(input.regions[region.id].cape)} →{" "}
                       {formatCape(region.endCape)} ·{" "}
-                      {formatSignedRate(region.valuation - region.market)}/yr
+                      {formatSignedRate(nominal(region.valuation) - nominal(region.market))}/yr
                     </Text>
                   </Table.Td>
                   <Table.Td ta="right">{formatRate(region.weight, 0)}</Table.Td>
-                  <Table.Td ta="right">{formatRate(region.market)}</Table.Td>
-                  <Table.Td ta="right">{formatRate(region.valuation)}</Table.Td>
-                  <Table.Td ta="right">{formatRate(region.earningsYield)}</Table.Td>
-                  <Table.Td ta="right">{formatRate(region.riskPremium)}</Table.Td>
-                  <Table.Td ta="right">{formatRate(region.history)}</Table.Td>
-                  <Table.Td ta="right">{formatRate(region.blended)}</Table.Td>
+                  <Table.Td ta="right">{formatRate(nominal(region.market))}</Table.Td>
+                  <Table.Td ta="right">{formatRate(nominal(region.valuation))}</Table.Td>
+                  <Table.Td ta="right">{formatRate(nominal(region.earningsYield))}</Table.Td>
+                  <Table.Td ta="right">{formatRate(nominal(region.riskPremium))}</Table.Td>
+                  <Table.Td ta="right">{formatRate(nominal(region.history))}</Table.Td>
+                  <Table.Td ta="right">{formatRate(nominal(region.blended))}</Table.Td>
                 </Table.Tr>
               ))}
               <Table.Tr fw={600}>
                 <Table.Td>
                   Portfolio
                   <Text size="xs" c="dimmed" fw={400} ff="var(--pf-font-figures)">
-                    CAPE effect {formatSignedRate(portfolio.valuation - portfolio.market)}/yr
+                    CAPE effect{" "}
+                    {formatSignedRate(nominal(portfolio.valuation) - nominal(portfolio.market))}/yr
                   </Text>
                 </Table.Td>
                 <Table.Td ta="right">100%</Table.Td>
-                <Table.Td ta="right">{formatRate(portfolio.market)}</Table.Td>
-                <Table.Td ta="right">{formatRate(portfolio.valuation)}</Table.Td>
-                <Table.Td ta="right">{formatRate(portfolio.earningsYield)}</Table.Td>
-                <Table.Td ta="right">{formatRate(portfolio.riskPremium)}</Table.Td>
-                <Table.Td ta="right">{formatRate(portfolio.history)}</Table.Td>
-                <Table.Td ta="right">{formatRate(portfolio.blended)}</Table.Td>
+                <Table.Td ta="right">{formatRate(nominal(portfolio.market))}</Table.Td>
+                <Table.Td ta="right">{formatRate(nominal(portfolio.valuation))}</Table.Td>
+                <Table.Td ta="right">{formatRate(nominal(portfolio.earningsYield))}</Table.Td>
+                <Table.Td ta="right">{formatRate(nominal(portfolio.riskPremium))}</Table.Td>
+                <Table.Td ta="right">{formatRate(nominal(portfolio.history))}</Table.Td>
+                <Table.Td ta="right">{formatRate(nominal(portfolio.blended))}</Table.Td>
               </Table.Tr>
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
         <Text size="xs" c="dimmed" maw="46rem">
-          Yield + growth = dividend + net buyback yield + real earnings growth, multiples unchanged.
-          CAPE reversion = yield + growth + CAPE effect: CAPE closes half its gap to target every{" "}
-          {input.halfLife} years. The effect, shown under each region, is that price change plus the
-          change in yield it causes, averaged over the {input.horizon}-year horizon. Earnings yield
-          = 1/CAPE × 1.075. Bond + premium = {input.realYield}% real yield + {input.equityPremium}%
-          premium. Blend ={" "}
+          Each view is worked out after inflation, then {input.inflation}% inflation is added.
+          Before that step: yield + growth = dividend + net buyback yield + real earnings growth,
+          multiples unchanged. CAPE reversion = yield + growth + CAPE effect: CAPE closes half its
+          gap to target every {input.halfLife} years. The effect, shown under each region, is that
+          price change plus the change in yield it causes, averaged over the {input.horizon}-year
+          horizon. Earnings yield = 1/CAPE × 1.075. Bond + premium = {input.realYield}% real yield +{" "}
+          {input.equityPremium}% premium. Blend ={" "}
           {[
             input.weightMarket,
             input.weightValuation,

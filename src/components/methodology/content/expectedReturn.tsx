@@ -1,7 +1,7 @@
 import {
   EARNINGS_LAG_UPLIFT,
-  ESTIMATE_ERROR,
   computeExpectedReturn,
+  toNominal,
 } from "@/utils/expected-return/engine";
 import {
   DEFAULTS,
@@ -49,7 +49,7 @@ const GLOBAL_INPUTS: Record<GlobalKey, InputDoc> = {
   mer: ["Fund MER", "%", "Yearly fund cost."],
   withholding: ["Foreign withholding tax drag", "%", "Yearly cost of tax on foreign dividends."],
   inflation: ["Inflation", "%", "Only for the nominal figures."],
-  volatility: ["Volatility", "%", "For the average return and the likely range."],
+  volatility: ["Volatility", "%", "Only for the average (arithmetic) return."],
 };
 
 const VIEW_LABELS: Record<keyof ViewReturns, string> = {
@@ -66,16 +66,24 @@ function Reference() {
   return (
     <>
       <DataTable
-        caption="Real compound return of each view before costs, default inputs"
+        caption="Nominal compound return of each view before costs, default inputs"
         head={["View", ...result.regions.map((region) => region.label), "Portfolio"]}
         rows={[
           ...(Object.keys(VIEW_LABELS) as (keyof ViewReturns)[]).map((key) => [
             VIEW_LABELS[key],
-            ...result.regions.map((region) => pct(region[key], 3)),
-            pct(result.portfolio[key], 3),
+            ...result.regions.map((region) => pct(toNominal(region[key], DEFAULTS.inflation), 3)),
+            pct(toNominal(result.portfolio[key], DEFAULTS.inflation), 3),
           ]),
-          ["CAPE drag", ...result.regions.map((region) => pct(region.valuationDrag, 3)), "–"],
-          ["Yield lift", ...result.regions.map((region) => pct(region.yieldLift, 3)), "–"],
+          [
+            "CAPE drag (before inflation)",
+            ...result.regions.map((region) => pct(region.valuationDrag, 3)),
+            "–",
+          ],
+          [
+            "Yield lift (before inflation)",
+            ...result.regions.map((region) => pct(region.yieldLift, 3)),
+            "–",
+          ],
           ["CAPE at the end", ...result.regions.map((region) => region.endCape.toFixed(2)), "–"],
         ]}
       />
@@ -87,10 +95,6 @@ function Reference() {
           [
             "Lowest and highest view, nominal",
             `${pct(result.range.low, 3)} to ${pct(result.range.high, 3)}`,
-          ],
-          [
-            `Likely range over ${DEFAULTS.horizon} years, real`,
-            `${pct(result.outcomes.low, 3)} to ${pct(result.outcomes.high, 3)}`,
           ],
           ["Nominal compound return N (headline)", pct(result.nominalGeometric, 3)],
           ["Nominal average return", pct(result.nominalArithmetic, 3)],
@@ -232,22 +236,14 @@ CAPE reversion = yield + growth + drag + lift`}
             Published forecasts are usually before fees, so compare them with N. Plan on the figure
             after costs, because that is what a fund holder keeps.
           </p>
-          <p>The other figures follow from R, inflation i, volatility σ and the horizon H:</p>
+          <p>The other figures follow from R, inflation i and volatility σ:</p>
           <Formula>
             {`nominal compound N = (1 + R)(1 + i) − 1
 nominal after costs = (1 + R − costs)(1 + i) − 1
 average return of a compound return g:  q = (1 + g)²,
    avg(g) = √( (q + √(q² + 4 q σ²)) / 2 ) − 1
-nominal average = avg(N)
-v = √( ln(1 + (σ / (1 + avg(R)))²) )
-likely range = (1 + R) × e^(±1.2816 √(v² / H + ${ESTIMATE_ERROR}²)) − 1`}
+nominal average = avg(N)`}
           </Formula>
-          <p>
-            The likely range covers 8 in 10 outcomes. It combines market luck, taking years as
-            independent, with the chance that the headline itself is wrong: a standard error of{" "}
-            {pct(ESTIMATE_ERROR, 1)} a year, about what a century of returns leaves. Luck averages
-            out over a longer horizon; the error in the headline does not.
-          </p>
         </>
       ),
     },
@@ -267,8 +263,8 @@ likely range = (1 + R) × e^(±1.2816 √(v² / H + ${ESTIMATE_ERROR}²)) − 1`
       body: (
         <ul>
           <li>
-            Error specific to each view. The likely range uses one standard error for the headline,
-            whatever the inputs and weights.
+            How far your own result may differ. Even a century of data pins down the average return
+            only to about ±1.5 points, and luck adds to that, even over several decades.
           </li>
           <li>Differences between regions in risk, and changes in exchange rates.</li>
           <li>
