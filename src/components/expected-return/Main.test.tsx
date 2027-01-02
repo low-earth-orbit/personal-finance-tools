@@ -18,13 +18,13 @@ describe("Expected return Main", () => {
 
   it("recomputes as inputs change and saves them", () => {
     renderWithMantine(<Main />);
-    expect(screen.getByRole("heading", { name: "4.3% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "6.6% a year" })).toBeInTheDocument();
 
     // History has a 20% weight, so one point more adds 0.2 points to the blend.
     fireEvent.change(screen.getByRole("textbox", { name: "Long-run real return" }), {
       target: { value: "6" },
     });
-    expect(screen.getByRole("heading", { name: "4.5% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "6.8% a year" })).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem(KEY)!).historyReturn).toBe(6);
   });
 
@@ -36,7 +36,7 @@ describe("Expected return Main", () => {
     expect(
       screen.getByText("Region weights add to 95%; they must add to 100%."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "4.3% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "6.6% a year" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("US: Portfolio weight"), { target: { value: "45" } });
     expect(screen.queryByText(/Update paused/)).not.toBeInTheDocument();
@@ -48,11 +48,11 @@ describe("Expected return Main", () => {
     const equal = screen.getByRole("button", { name: /^Equal/, hidden: true });
     expect(equal).toHaveAttribute("aria-pressed", "true");
 
-    const planner = screen.getByRole("button", { name: "Planner-style 4.1%", hidden: true });
+    const planner = screen.getByRole("button", { name: "Planner-style 6.5%", hidden: true });
     fireEvent.click(planner);
     expect(planner).toHaveAttribute("aria-pressed", "true");
     expect(equal).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("heading", { name: "4.1% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "6.5% a year" })).toBeInTheDocument();
     expect(
       screen.getByRole("textbox", { name: "Bond + premium weight", hidden: true }),
     ).toHaveValue("0%");

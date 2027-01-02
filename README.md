@@ -58,6 +58,7 @@ src/
     withdrawal-strategies/page.tsx # Withdrawal strategies route
   components/
     shared/               # reusable chrome + form primitives (Header, Footer, inputs)
+    methodology/          # public methodology pages (/methodology)
     rent-vs-buy/          # rent-vs-buy-specific components
     glide-path/           # Lifecycle Allocation components
     allocator/            # Where to invest: TFSA, RRSP or Non-Reg? components
@@ -75,4 +76,4 @@ Cross-folder imports use the `@/` path alias (`@/* → ./src/*`).
 Research and methodology:
 
 - [`analysis/README.md`](./analysis/README.md) — Python commands and folder ownership
-- [`docs/README.md`](./docs/README.md) — methodology index
+- [`docs/README.md`](./docs/README.md) — developer methodology index (the public version is `/methodology` on the site)

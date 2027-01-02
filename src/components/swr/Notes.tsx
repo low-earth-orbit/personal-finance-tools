@@ -4,9 +4,6 @@ import { Anchor, Text } from "@mantine/core";
 import Link from "next/link";
 import ToolNotes from "@/components/shared/ToolNotes";
 
-const METHODOLOGY_URL =
-  "https://github.com/low-earth-orbit/personal-finance-tools/blob/main/docs/swr/methodology.md";
-
 /** Plain-language method, acknowledgement and caveats under the tool. */
 const Notes = () => {
   return (
@@ -41,11 +38,7 @@ const Notes = () => {
         for stocks and 2.66 for bonds. The default bond ratio of 1.5 is milder than that, which
         lifts the bond-heavy rows. The model uses a simple one-year memory. With the historical
         ratios, 60/40 closely matches a bootstrap of that history, while all-stock and all-bond rows
-        come out about 0.1 to 0.2 points lower; see the{" "}
-        <Anchor href={METHODOLOGY_URL} target="_blank" rel="noreferrer">
-          methodology notes
-        </Anchor>
-        .
+        come out about 0.1 to 0.2 points lower.
       </Text>
       <Text size="sm" pb="xs" c="dimmed">
         Historical sequences replays blocks of about 10 consecutive years from 16 countries,

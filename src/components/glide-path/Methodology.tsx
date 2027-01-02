@@ -1,4 +1,4 @@
-import { Anchor, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import ToolNotes from "@/components/shared/ToolNotes";
 import { CMA } from "@/utils/allocations";
 import type { ReactNode } from "react";
@@ -145,15 +145,7 @@ export default function Methodology() {
         </SimpleGrid>
 
         <Text size="sm" c="dimmed">
-          Full methodology:{" "}
-          <Anchor
-            href="https://github.com/low-earth-orbit/personal-finance-tools/blob/main/docs/glide-path/methodology.md"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Lifecycle Allocation research note
-          </Anchor>
-          . Runs in your browser; nothing is sent anywhere. This is a research model for education,
+          Runs in your browser; nothing is sent anywhere. This is a research model for education,
           not financial advice or a recommendation for any portfolio.
         </Text>
       </Stack>

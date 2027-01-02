@@ -13,14 +13,6 @@ const Footer = () => {
           © 2023–{currentYear}{" "}
           <Anchor href="https://leohong.dev" target="_blank" rel="noreferrer">
             Leo Hong
-          </Anchor>{" "}
-          · Source on{" "}
-          <Anchor
-            href="https://github.com/low-earth-orbit/personal-finance-tools"
-            target="_blank"
-            rel="noreferrer"
-          >
-            GitHub
           </Anchor>
         </Text>
       </Stack>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Header from "@/components/shared/Header";
+import MethodologyLink from "@/components/shared/MethodologyLink";
 import Footer from "@/components/shared/Footer";
 import Notes from "@/components/withdrawal-strategies/Notes";
 import WithdrawalStrategiesApp from "@/components/withdrawal-strategies/WithdrawalStrategiesApp";
@@ -23,6 +24,7 @@ export default function WithdrawalStrategiesPage() {
       <main>
         <WithdrawalStrategiesApp />
         <Notes />
+        <MethodologyLink tool="/withdrawal-strategies" />
       </main>
       <Footer />
     </>

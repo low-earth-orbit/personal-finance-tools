@@ -7,7 +7,6 @@ import {
   endCape,
   gapClosed,
   marketConsistent,
-  outcomeRange,
   regionViews,
   riskPremium,
   valuationDrag,
@@ -116,18 +115,6 @@ describe("yieldLift", () => {
   });
 });
 
-describe("outcomeRange", () => {
-  it("brackets the compound return and narrows with the square root of time", () => {
-    const ten = outcomeRange(0.04, 0.13, 10);
-    const forty = outcomeRange(0.04, 0.13, 40);
-    expect(ten.low).toBeLessThan(0.04);
-    expect(ten.high).toBeGreaterThan(0.04);
-    const logWidth = (range: { low: number; high: number }) =>
-      Math.log((1 + range.high) / (1 + range.low));
-    expect(logWidth(ten)).toBeCloseTo(2 * logWidth(forty), 12);
-  });
-});
-
 describe("blendViews", () => {
   const views = {
     market: 0.05,
@@ -179,8 +166,8 @@ describe("regionViews", () => {
 
   it("takes the earnings yield from the region's CAPE and the bond view from global inputs", () => {
     const views = regionViews(DEFAULTS.regions.canada, DEFAULTS);
-    expect(views.earningsYield).toBeCloseTo(1.075 / 25, 12);
-    expect(views.riskPremium).toBeCloseTo(0.058, 12);
+    expect(views.earningsYield).toBeCloseTo(1.075 / 27, 12);
+    expect(views.riskPremium).toBeCloseTo(0.059, 12);
   });
 });
 
@@ -199,7 +186,7 @@ describe("computeExpectedReturn", () => {
 
   it("produces the documented US example from the defaults", () => {
     const us = computeExpectedReturn(DEFAULTS).regions.find((region) => region.id === "us")!;
-    expect(us.market).toBeCloseTo(0.041, 12);
+    expect(us.market).toBeCloseTo(0.038, 12);
     // Three 10-year half-lives close 87.5% of the 40 -> 25 log gap: CAPE ends near 26.5,
     // about -1.4%/yr over 30 years.
     expect(us.endCape).toBeCloseTo(40 ** 0.125 * 25 ** 0.875, 9);
@@ -210,21 +197,36 @@ describe("computeExpectedReturn", () => {
     expect(us.valuation).toBeCloseTo(us.market + us.valuationDrag + us.yieldLift, 12);
   });
 
-  it("subtracts MER and withholding drag from the headline and the view range", () => {
+  it("has default dividend yields consistent with VEQT's yield after fees and withholding", () => {
+    // VEQT's underlying funds yielded about 1.5% at the end of 2026.
+    const { regions, mer, withholding } = DEFAULTS;
+    const gross = Object.values(regions).reduce(
+      (sum, region) => sum + (region.weight / 100) * region.dividendYield,
+      0,
+    );
+    expect(Math.abs(gross - mer - withholding - 1.5)).toBeLessThan(0.1);
+  });
+
+  it("keeps the headline and view range before costs and subtracts MER and withholding beside them", () => {
     const result = computeExpectedReturn(DEFAULTS);
     expect(result.costs).toBeCloseTo(0.0034, 12);
-    expect(result.realGeometric).toBeCloseTo(result.portfolio.blended - 0.0034, 12);
+    expect(result.realGeometric).toBe(result.portfolio.blended);
+    expect(result.realAfterCosts).toBeCloseTo(result.portfolio.blended - 0.0034, 12);
     const { market, valuation, earningsYield, riskPremium, history } = result.portfolio;
     const views = [market, valuation, earningsYield, riskPremium, history];
-    expect(result.range.low).toBeCloseTo(Math.min(...views) - 0.0034, 12);
-    expect(result.range.high).toBeCloseTo(Math.max(...views) - 0.0034, 12);
-    expect(result.range.low).toBeLessThanOrEqual(result.realGeometric);
-    expect(result.range.high).toBeGreaterThanOrEqual(result.realGeometric);
+    expect(result.range.low).toBeCloseTo((1 + Math.min(...views)) * 1.021 - 1, 12);
+    expect(result.range.high).toBeCloseTo((1 + Math.max(...views)) * 1.021 - 1, 12);
+    expect(result.range.low).toBeLessThanOrEqual(result.nominalGeometric);
+    expect(result.range.high).toBeGreaterThanOrEqual(result.nominalGeometric);
   });
 
   it("compounds inflation onto the real return and converts to arithmetic with volatility", () => {
     const result = computeExpectedReturn(DEFAULTS);
     expect(result.nominalGeometric).toBeCloseTo((1 + result.realGeometric) * 1.021 - 1, 12);
+    expect(result.nominalAfterCosts).toBeCloseTo(
+      (1 + result.realGeometric - result.costs) * 1.021 - 1,
+      12,
+    );
     expect(result.nominalArithmetic).toBeCloseTo(
       geometricToArithmetic(result.nominalGeometric, 0.13),
       12,

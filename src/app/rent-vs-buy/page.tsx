@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Header from "@/components/shared/Header";
+import MethodologyLink from "@/components/shared/MethodologyLink";
 import Footer from "@/components/shared/Footer";
 import Methodology from "@/components/rent-vs-buy/Methodology";
 import RentVsBuyApp from "@/components/rent-vs-buy/RentVsBuyApp";
@@ -21,6 +22,7 @@ export default function RentVsBuyPage() {
       <main>
         <RentVsBuyApp />
         <Methodology />
+        <MethodologyLink tool="/rent-vs-buy" />
       </main>
       <Footer />
     </>

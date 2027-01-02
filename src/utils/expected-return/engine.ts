@@ -115,27 +115,6 @@ export function yieldLift(
   return payoutYield * (total / YIELD_LIFT_STEPS);
 }
 
-/** Standard normal 90th percentile, for the 10th-90th percentile outcome range. */
-const Z90 = 1.2816;
-
-/**
- * 10th-90th percentile of the realized compound return over `years` around `geometric`, for
- * independent lognormal years. Covers market luck only, not error in the estimate itself.
- */
-export function outcomeRange(
-  geometric: number,
-  volatility: number,
-  years: number,
-): { low: number; high: number } {
-  const arithmetic = geometricToArithmetic(geometric, volatility);
-  const logVolatility = Math.sqrt(Math.log(1 + (volatility / (1 + arithmetic)) ** 2));
-  const spread = (Z90 * logVolatility) / Math.sqrt(years);
-  return {
-    low: (1 + geometric) * Math.exp(-spread) - 1,
-    high: (1 + geometric) * Math.exp(spread) - 1,
-  };
-}
-
 /** Weighted mean; weights need not sum to 1. Returns 0 when all weights are 0. */
 function weightedMean(pairs: [value: number, weight: number][]): number {
   const total = pairs.reduce((sum, [, weight]) => sum + weight, 0);
@@ -176,6 +155,11 @@ export function regionViews(
   };
 }
 
+/** A real return (fraction) as a nominal one; `inflation` is in percent. */
+export function toNominal(real: number, inflation: number): number {
+  return (1 + real) * (1 + pct(inflation)) - 1;
+}
+
 /** Assumes `input` has passed `validateExpectedReturnInput`. */
 export function computeExpectedReturn(input: ExpectedReturnInput): ExpectedReturnResult {
   const regions: RegionResult[] = REGION_IDS.map((id) => ({
@@ -197,9 +181,10 @@ export function computeExpectedReturn(input: ExpectedReturnInput): ExpectedRetur
   };
 
   const costs = pct(input.mer) + pct(input.withholding);
-  const realGeometric = portfolio.blended - costs;
-  const nominalGeometric = (1 + realGeometric) * (1 + pct(input.inflation)) - 1;
-  const viewsAfterCosts = VIEWS.map(({ key }) => portfolio[key] - costs);
+  const realGeometric = portfolio.blended;
+  const realAfterCosts = realGeometric - costs;
+  const nominalGeometric = toNominal(realGeometric, input.inflation);
+  const views = VIEWS.map(({ key }) => toNominal(portfolio[key], input.inflation));
 
   return {
     regions,
@@ -207,8 +192,9 @@ export function computeExpectedReturn(input: ExpectedReturnInput): ExpectedRetur
     costs,
     realGeometric,
     nominalGeometric,
+    realAfterCosts,
+    nominalAfterCosts: toNominal(realAfterCosts, input.inflation),
     nominalArithmetic: geometricToArithmetic(nominalGeometric, pct(input.volatility)),
-    range: { low: Math.min(...viewsAfterCosts), high: Math.max(...viewsAfterCosts) },
-    outcomes: outcomeRange(realGeometric, pct(input.volatility), input.horizon),
+    range: { low: Math.min(...views), high: Math.max(...views) },
   };
 }

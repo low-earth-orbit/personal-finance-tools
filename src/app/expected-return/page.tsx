@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Header from "@/components/shared/Header";
+import MethodologyLink from "@/components/shared/MethodologyLink";
 import Footer from "@/components/shared/Footer";
 import ExpectedReturnApp from "@/components/expected-return/ExpectedReturnApp";
 import Notes from "@/components/expected-return/Notes";
@@ -16,13 +17,14 @@ export default function ExpectedReturnPage() {
     <>
       <Header
         title="Expected Stock Returns"
-        subtitle="What return should you plan on for a global stock portfolio? Built from yields, earnings growth, valuations and history, after fund costs."
+        subtitle="What return can you expect from a global stock portfolio? Built from yields, earnings growth, valuations and history, before and after fund costs."
         showHomeLink
         status="preview"
       />
       <main>
         <ExpectedReturnApp />
         <Notes />
+        <MethodologyLink tool="/expected-return" />
       </main>
       <Footer />
     </>

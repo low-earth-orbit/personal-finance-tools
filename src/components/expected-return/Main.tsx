@@ -47,7 +47,7 @@ export default function Main() {
     ? (Object.fromEntries(
         WEIGHT_PRESETS.map((preset) => [
           preset.id,
-          computeExpectedReturn({ ...lastValid, ...preset.weights }).realGeometric,
+          computeExpectedReturn({ ...lastValid, ...preset.weights }).nominalGeometric,
         ]),
       ) as Record<WeightPresetId, number>)
     : null;
@@ -101,7 +101,7 @@ export default function Main() {
       </Grid>
       {result && (
         <JumpToResult targetId={RESULT_ID}>
-          {`${formatRate(result.realGeometric)} real a year after costs`}
+          {`${formatRate(result.nominalGeometric)} nominal a year before costs`}
         </JumpToResult>
       )}
     </Container>

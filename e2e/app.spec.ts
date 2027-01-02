@@ -46,6 +46,13 @@ test("allocator requires input review before showing the split", async ({ page }
   await expect(page.getByText(/Uses 2026 federal, New Brunswick/)).toBeVisible();
 });
 
+test("a tool links to its methodology page", async ({ page }) => {
+  await page.goto("/swr");
+  await page.getByRole("link", { name: "full methodology" }).click();
+  await expect(page).toHaveURL(/\/methodology\/swr$/);
+  await expect(page.getByRole("heading", { name: "Check your results" })).toBeVisible();
+});
+
 test("loads the calculator and renders the net worth chart", async ({ page }) => {
   await page.goto("/rent-vs-buy");
 
@@ -167,9 +174,9 @@ test("expected return tool recomputes from user inputs", async ({ page }) => {
   await page.goto("/expected-return");
 
   await expect(page.getByRole("heading", { name: "Expected Stock Returns" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "4.3% a year" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "6.6% a year" })).toBeVisible();
   await expect(page.getByRole("table", { name: /By region and view/ })).toBeVisible();
 
   await page.getByRole("textbox", { name: "Long-run real return" }).fill("6");
-  await expect(page.getByRole("heading", { name: "4.5% a year" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "6.8% a year" })).toBeVisible();
 });

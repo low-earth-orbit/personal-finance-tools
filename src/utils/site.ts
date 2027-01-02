@@ -12,3 +12,10 @@ export const TOOL_PATHS = [
   "/expected-return",
   "/withdrawal-strategies",
 ] as const;
+
+type ToolPath = (typeof TOOL_PATHS)[number];
+/** Tools with a public page at `/methodology/<tool>`: all but the ACB calculator. */
+export type MethodologyToolPath = Exclude<ToolPath, "/acb">;
+export const METHODOLOGY_TOOL_PATHS = TOOL_PATHS.filter(
+  (path): path is MethodologyToolPath => path !== "/acb",
+);
