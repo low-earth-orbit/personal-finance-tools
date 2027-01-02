@@ -28,7 +28,7 @@ export interface GlobalInput {
   historyReturn: number;
   /** Real yield on US 10-year TIPS, %. */
   realYield: number;
-  /** Expected equity premium over that real yield, %. */
+  /** Expected compound (geometric) equity premium over that real yield, %. */
   equityPremium: number;
   weightMarket: number;
   weightValuation: number;
@@ -39,7 +39,7 @@ export interface GlobalInput {
   /** Foreign withholding tax drag on dividends, %/yr. */
   withholding: number;
   inflation: number;
-  /** Nominal annual volatility, used only for the arithmetic conversion. */
+  /** Annual volatility, for the arithmetic conversion and the outcome range. */
   volatility: number;
 }
 
@@ -81,6 +81,8 @@ export interface RegionResult extends ViewReturns {
   weight: number;
   /** Annualized change in the valuation multiple over the horizon (fraction, usually negative). */
   valuationDrag: number;
+  /** Average extra payout yield as CAPE moves (fraction per year, positive when CAPE falls). */
+  yieldLift: number;
   /** CAPE at the end of the horizon, after exponential reversion toward the target. */
   endCape: number;
 }
@@ -97,4 +99,6 @@ export interface ExpectedReturnResult {
   nominalArithmetic: number;
   /** Lowest and highest single view after costs (real geometric). */
   range: { low: number; high: number };
+  /** 10th-90th percentile of the realized real compound return over the horizon. */
+  outcomes: { low: number; high: number };
 }

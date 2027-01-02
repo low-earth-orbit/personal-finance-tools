@@ -212,8 +212,8 @@ export default function InputForm({
               <UserInputFormItem
                 {...field("equityPremium")}
                 suffix="%"
-                description="Extra return expected from stocks over that real yield."
-                labelHelperText="Damodaran publishes an implied premium for the S&P 500 at the start of each month (pages.stern.nyu.edu/~adamodar, under Implied ERP). It is backed out of today's prices and analyst earnings forecasts, so it runs high when forecasts are optimistic. For comparison, stocks have beaten bonds by about 3% a year across countries since 1900 (UBS Global Investment Returns Yearbook)."
+                description="Extra compound return expected from stocks over that real yield."
+                labelHelperText="Damodaran publishes an implied premium for the S&P 500 at the start of each month (pages.stern.nyu.edu/~adamodar, under Implied ERP). It is closer to an arithmetic average than a compound return, so take off about 1 point before entering it here. It also runs high when analyst earnings forecasts are optimistic. For comparison, stocks have beaten bonds by about 3% a year across countries since 1900 (UBS Global Investment Returns Yearbook)."
               />
               <UserInputFormItem
                 {...field("historyReturn")}
@@ -237,12 +237,13 @@ export default function InputForm({
               <Text size="sm" c="dimmed" mb="xs">
                 How much each view counts; they must add to 100%. The views overlap: CAPE reversion
                 builds on yield + growth, and CAPE reversion and earnings yield both come from CAPE.
-                Bond + premium and history are independent sources.
+                So equal weights put 60% on today&apos;s payouts and valuations. Bond + premium and
+                history are separate sources.
               </Text>
               <Stack gap={4} className={`${fieldRowClasses.frame} ${fieldRowClasses.block}`}>
                 <FieldHeader
                   label="Preset"
-                  labelHelperText="Each preset fills in the five weights below. The figure on each button is the real return after costs it gives with your other inputs, so the spread shows how much the answer rests on beliefs about CAPE reversion and bond yields. Editing a weight makes the weights custom."
+                  labelHelperText="Each preset fills in the five weights below. The figure on each button is the real return after costs it gives with your other inputs, so the spread shows how much the answer depends on which views you trust. Editing a weight makes the weights custom."
                   description={preset?.description ?? "Custom weights."}
                 />
                 <Group gap={6} mt={6} role="group" aria-label="View weight preset">
@@ -275,7 +276,7 @@ export default function InputForm({
               <UserInputFormItem
                 {...field("weightValuation")}
                 suffix="%"
-                labelHelperText="Yield + growth plus the yearly drag (or boost) from CAPE moving toward its target."
+                labelHelperText="Yield + growth plus the yearly drag (or boost) from CAPE moving toward its target, partly offset because the same payouts yield more at a lower price."
               />
               <UserInputFormItem
                 {...field("weightEarningsYield")}
@@ -293,7 +294,7 @@ export default function InputForm({
               <UserInputFormItem
                 {...field("weightRiskPremium")}
                 suffix="%"
-                labelHelperText="Real bond yield + equity risk premium, the same for every region. The only view that moves with interest rates."
+                labelHelperText="Real bond yield + equity risk premium, the same for every region. The only view that moves directly with interest rates."
               />
               <UserInputFormItem
                 {...field("weightHistory")}
@@ -338,7 +339,7 @@ export default function InputForm({
               <UserInputFormItem
                 {...field("volatility")}
                 suffix="%"
-                description="Yearly, in Canadian dollars. Only used for the arithmetic figure."
+                description="Yearly, in Canadian dollars. Used for the arithmetic figure and the likely range."
                 labelHelperText="Standard deviation of yearly returns. For an unhedged global stock portfolio held in Canadian dollars it has been around 12–14%, lower than in local currencies because the Canadian dollar tends to fall when stocks do."
               />
             </Stack>

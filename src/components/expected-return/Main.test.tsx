@@ -18,14 +18,14 @@ describe("Expected return Main", () => {
 
   it("recomputes as inputs change and saves them", () => {
     renderWithMantine(<Main />);
-    expect(screen.getByRole("heading", { name: "4.2% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "4.3% a year" })).toBeInTheDocument();
 
-    // A much slower reversion shrinks the CAPE drag, which raises the blend.
-    fireEvent.change(screen.getByRole("textbox", { name: "CAPE half-life" }), {
-      target: { value: "100" },
+    // History has a 20% weight, so one point more adds 0.2 points to the blend.
+    fireEvent.change(screen.getByRole("textbox", { name: "Long-run real return" }), {
+      target: { value: "6" },
     });
-    expect(screen.getByRole("heading", { name: "4.4% a year" })).toBeInTheDocument();
-    expect(JSON.parse(window.localStorage.getItem(KEY)!).halfLife).toBe(100);
+    expect(screen.getByRole("heading", { name: "4.5% a year" })).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(KEY)!).historyReturn).toBe(6);
   });
 
   it("pauses on invalid weights and resumes once they add up", () => {
@@ -36,7 +36,7 @@ describe("Expected return Main", () => {
     expect(
       screen.getByText("Region weights add to 95%; they must add to 100%."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "4.2% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "4.3% a year" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("US: Portfolio weight"), { target: { value: "45" } });
     expect(screen.queryByText(/Update paused/)).not.toBeInTheDocument();
@@ -48,15 +48,15 @@ describe("Expected return Main", () => {
     const equal = screen.getByRole("button", { name: /^Equal/, hidden: true });
     expect(equal).toHaveAttribute("aria-pressed", "true");
 
-    const planner = screen.getByRole("button", { name: "Planner-style 4.8%", hidden: true });
+    const planner = screen.getByRole("button", { name: "Planner-style 4.1%", hidden: true });
     fireEvent.click(planner);
     expect(planner).toHaveAttribute("aria-pressed", "true");
     expect(equal).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("heading", { name: "4.8% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "4.1% a year" })).toBeInTheDocument();
     expect(
       screen.getByRole("textbox", { name: "Bond + premium weight", hidden: true }),
-    ).toHaveValue("40%");
-    expect(JSON.parse(window.localStorage.getItem(KEY)!).weightRiskPremium).toBe(40);
+    ).toHaveValue("0%");
+    expect(JSON.parse(window.localStorage.getItem(KEY)!).weightRiskPremium).toBe(0);
 
     fireEvent.change(screen.getByRole("textbox", { name: "Bond + premium weight", hidden: true }), {
       target: { value: "30" },
