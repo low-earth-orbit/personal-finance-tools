@@ -119,8 +119,15 @@ export function yieldLift(
 const Z90 = 1.2816;
 
 /**
- * 10th-90th percentile of the realized compound return over `years` around `geometric`, for
- * independent lognormal years. Covers market luck only, not error in the estimate itself.
+ * Standard error of the long-run mean return, in log terms: about what a century of data leaves.
+ * Used as the uncertainty in the headline itself.
+ */
+export const ESTIMATE_ERROR = 0.015;
+
+/**
+ * 10th-90th percentile of the realized compound return over `years` around `geometric`. Combines
+ * market luck (independent lognormal years, which averages out with time) with error in the
+ * estimate itself (`ESTIMATE_ERROR`, which does not), treated as independent.
  */
 export function outcomeRange(
   geometric: number,
@@ -129,7 +136,7 @@ export function outcomeRange(
 ): { low: number; high: number } {
   const arithmetic = geometricToArithmetic(geometric, volatility);
   const logVolatility = Math.sqrt(Math.log(1 + (volatility / (1 + arithmetic)) ** 2));
-  const spread = (Z90 * logVolatility) / Math.sqrt(years);
+  const spread = Z90 * Math.sqrt(logVolatility ** 2 / years + ESTIMATE_ERROR ** 2);
   return {
     low: (1 + geometric) * Math.exp(-spread) - 1,
     high: (1 + geometric) * Math.exp(spread) - 1,

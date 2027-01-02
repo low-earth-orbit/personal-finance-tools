@@ -70,7 +70,7 @@ export default function Result({ result, input, paused }: Props) {
         <Figure
           label="Likely range, real"
           value={`${formatRate(result.outcomes.low)} to ${formatRate(result.outcomes.high)}`}
-          note={`8 in 10 outcomes over ${input.horizon} years, if the headline is right`}
+          note={`8 in 10 outcomes over ${input.horizon} years, allowing for error in the headline`}
         />
         <Figure label="Costs" value={formatRate(result.costs, 2)} note="MER + withholding drag" />
       </FigureStrip>

@@ -30,6 +30,6 @@ describe("weight presets", () => {
           10,
       ]),
     );
-    expect(rates).toEqual({ equal: 4.3, planner: 4.1, manager: 3.9 });
+    expect(rates).toEqual({ equal: 3.9, planner: 4, manager: 3.1 });
   });
 });

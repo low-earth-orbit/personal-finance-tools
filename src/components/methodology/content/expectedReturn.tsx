@@ -1,4 +1,8 @@
-import { EARNINGS_LAG_UPLIFT, computeExpectedReturn } from "@/utils/expected-return/engine";
+import {
+  EARNINGS_LAG_UPLIFT,
+  ESTIMATE_ERROR,
+  computeExpectedReturn,
+} from "@/utils/expected-return/engine";
 import {
   DEFAULTS,
   DEFAULTS_AS_OF,
@@ -22,7 +26,11 @@ const REGION_INPUTS: Record<RegionKey, InputDoc> = {
   weight: ["Portfolio weight", "%", "Must add to 100% over the regions."],
   dividendYield: ["Dividend yield", "%", "Before fund fees and withholding tax."],
   buybackYield: ["Net buyback yield", "%", "Buybacks minus new shares; negative means dilution."],
-  earningsGrowth: ["Real earnings growth", "%", "Total earnings, not per share."],
+  earningsGrowth: [
+    "Real earnings growth",
+    "%",
+    "Total earnings, not per share. At or below real GDP growth.",
+  ],
   cape: ["Current CAPE", "", "Price over 10-year average real earnings."],
   targetCape: ["Target CAPE", "", "Level the CAPE drifts toward."],
 };
@@ -220,11 +228,13 @@ average return of a compound return g:  q = (1 + g)²,
    avg(g) = √( (q + √(q² + 4 q σ²)) / 2 ) − 1
 nominal average = avg(N)
 v = √( ln(1 + (σ / (1 + avg(R)))²) )
-likely range = (1 + R) × e^(±1.2816 v / √H) − 1`}
+likely range = (1 + R) × e^(±1.2816 √(v² / H + ${ESTIMATE_ERROR}²)) − 1`}
           </Formula>
           <p>
-            The likely range covers 8 in 10 outcomes if years are independent and the headline is
-            right. It leaves out the chance that the headline itself is wrong.
+            The likely range covers 8 in 10 outcomes. It combines market luck, taking years as
+            independent, with the chance that the headline itself is wrong: a standard error of{" "}
+            {pct(ESTIMATE_ERROR, 1)} a year, about what a century of returns leaves. Luck averages
+            out over a longer horizon; the error in the headline does not.
           </p>
         </>
       ),
@@ -245,13 +255,13 @@ likely range = (1 + R) × e^(±1.2816 v / √H) − 1`}
       body: (
         <ul>
           <li>
-            Error in the views. Even a century of data pins down the average return only to about
-            ±1.5 points.
+            Error specific to each view. The likely range uses one standard error for the headline,
+            whatever the inputs and weights.
           </li>
           <li>Differences between regions in risk, and changes in exchange rates.</li>
           <li>
-            Quality of the inputs. A CAPE is published daily only for the US; the others are
-            estimates.
+            Quality of the inputs. The US CAPE and the other regions’ come from different providers,
+            whose methods differ.
           </li>
           <li>Your own taxes, apart from the withholding tax drag you enter.</li>
         </ul>

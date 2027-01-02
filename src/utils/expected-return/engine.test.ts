@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { geometricToArithmetic } from "@/utils/returns";
 import {
+  ESTIMATE_ERROR,
   blendViews,
   computeExpectedReturn,
   earningsYield,
@@ -117,14 +118,22 @@ describe("yieldLift", () => {
 });
 
 describe("outcomeRange", () => {
-  it("brackets the compound return and narrows with the square root of time", () => {
+  const logHalfWidth = (range: { low: number; high: number }) =>
+    Math.log((1 + range.high) / (1 + range.low)) / 2;
+
+  it("brackets the compound return and narrows with time", () => {
     const ten = outcomeRange(0.04, 0.13, 10);
     const forty = outcomeRange(0.04, 0.13, 40);
     expect(ten.low).toBeLessThan(0.04);
     expect(ten.high).toBeGreaterThan(0.04);
-    const logWidth = (range: { low: number; high: number }) =>
-      Math.log((1 + range.high) / (1 + range.low));
-    expect(logWidth(ten)).toBeCloseTo(2 * logWidth(forty), 12);
+    expect(logHalfWidth(forty)).toBeLessThan(logHalfWidth(ten));
+  });
+
+  it("adds estimate error, which time does not average out, to market luck", () => {
+    const luck = (years: number) =>
+      (logHalfWidth(outcomeRange(0.04, 0.13, years)) / 1.2816) ** 2 - ESTIMATE_ERROR ** 2;
+    expect(luck(10)).toBeCloseTo(4 * luck(40), 12);
+    expect(logHalfWidth(outcomeRange(0.04, 0.13, 1e9))).toBeCloseTo(1.2816 * ESTIMATE_ERROR, 6);
   });
 });
 
@@ -179,8 +188,8 @@ describe("regionViews", () => {
 
   it("takes the earnings yield from the region's CAPE and the bond view from global inputs", () => {
     const views = regionViews(DEFAULTS.regions.canada, DEFAULTS);
-    expect(views.earningsYield).toBeCloseTo(1.075 / 25, 12);
-    expect(views.riskPremium).toBeCloseTo(0.058, 12);
+    expect(views.earningsYield).toBeCloseTo(1.075 / 27, 12);
+    expect(views.riskPremium).toBeCloseTo(0.059, 12);
   });
 });
 
@@ -199,7 +208,7 @@ describe("computeExpectedReturn", () => {
 
   it("produces the documented US example from the defaults", () => {
     const us = computeExpectedReturn(DEFAULTS).regions.find((region) => region.id === "us")!;
-    expect(us.market).toBeCloseTo(0.041, 12);
+    expect(us.market).toBeCloseTo(0.036, 12);
     // Three 10-year half-lives close 87.5% of the 40 -> 25 log gap: CAPE ends near 26.5,
     // about -1.4%/yr over 30 years.
     expect(us.endCape).toBeCloseTo(40 ** 0.125 * 25 ** 0.875, 9);
@@ -208,6 +217,16 @@ describe("computeExpectedReturn", () => {
     // The 2.1% payout yield averages about 2.8% as CAPE falls.
     expect(us.yieldLift).toBeCloseTo(0.0067, 4);
     expect(us.valuation).toBeCloseTo(us.market + us.valuationDrag + us.yieldLift, 12);
+  });
+
+  it("has default dividend yields consistent with VEQT's yield after fees and withholding", () => {
+    // VEQT's underlying funds yielded about 1.5% at the end of 2026.
+    const { regions, mer, withholding } = DEFAULTS;
+    const gross = Object.values(regions).reduce(
+      (sum, region) => sum + (region.weight / 100) * region.dividendYield,
+      0,
+    );
+    expect(Math.abs(gross - mer - withholding - 1.5)).toBeLessThan(0.1);
   });
 
   it("subtracts MER and withholding drag from the headline and the view range", () => {

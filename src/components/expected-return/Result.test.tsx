@@ -15,22 +15,22 @@ describe("Expected return Result", () => {
       <Result result={computeExpectedReturn(DEFAULTS)} input={DEFAULTS} paused={false} />,
     );
 
-    expect(screen.getByRole("heading", { name: "4.3% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "3.9% a year" })).toBeInTheDocument();
     expect(
-      screen.getByText(/five views range from 3\.5% to 5\.5% after costs/),
+      screen.getByText(/five views range from 2\.8% to 5\.6% after costs/),
     ).toBeInTheDocument();
     const figure = (label: string) => within(screen.getByText(label).closest("div")!);
-    expect(figure("Nominal, compound").getByText("6.5%")).toBeInTheDocument();
-    expect(figure("Nominal, arithmetic").getByText("7.2%")).toBeInTheDocument();
-    expect(figure("Likely range, real").getByText("1.3% to 7.3%")).toBeInTheDocument();
+    expect(figure("Nominal, compound").getByText("6.1%")).toBeInTheDocument();
+    expect(figure("Nominal, arithmetic").getByText("6.9%")).toBeInTheDocument();
+    expect(figure("Likely range, real").getByText("0.4% to 7.6%")).toBeInTheDocument();
 
     const table = screen.getByRole("table", { name: /By region and view/ });
     const usRow = within(table).getByText("US").closest("tr")!;
     expect(within(usRow).getByText(/CAPE 40 → 26\.5 · −0\.69%\/yr/)).toBeInTheDocument();
-    // CAPE reversion, earnings yield (1.075 / 40) and bond + premium (2.8% + 3.0%).
-    expect(within(usRow).getByText("3.4%")).toBeInTheDocument();
+    // CAPE reversion, earnings yield (1.075 / 40) and bond + premium (2.9% + 3.0%).
+    expect(within(usRow).getByText("2.9%")).toBeInTheDocument();
     expect(within(usRow).getByText("2.7%")).toBeInTheDocument();
-    expect(within(usRow).getByText("5.8%")).toBeInTheDocument();
+    expect(within(usRow).getByText("5.9%")).toBeInTheDocument();
     expect(within(table).getByText("Portfolio")).toBeInTheDocument();
     expect(screen.queryByText(/Update paused/)).not.toBeInTheDocument();
   });
@@ -38,6 +38,6 @@ describe("Expected return Result", () => {
   it("flags a paused result while keeping it visible", () => {
     renderWithMantine(<Result result={computeExpectedReturn(DEFAULTS)} input={DEFAULTS} paused />);
     expect(screen.getByText("Update paused: fix the highlighted fields.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "4.3% a year" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "3.9% a year" })).toBeInTheDocument();
   });
 });

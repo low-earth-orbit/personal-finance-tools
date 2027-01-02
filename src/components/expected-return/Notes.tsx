@@ -100,9 +100,9 @@ export default function Notes() {
           non-registered account, so lower it there. The nominal figure compounds your inflation
           rate on top; the arithmetic figure converts it with your volatility. Even with a century
           of data, the average return is only known to about ±1.5%, and your own result also depends
-          on luck: the likely range shows 8 in 10 outcomes for independent years at your volatility,
-          taking the headline as correct. Check plans against its low end. Published assumptions,
-          such as FP Canada’s{" "}
+          on luck: the likely range shows 8 in 10 outcomes, combining that error with independent
+          years at your volatility. Check plans against its low end. Published assumptions, such as
+          FP Canada’s{" "}
           <Source href="https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf">
             Projection Assumption Guidelines
           </Source>
@@ -112,15 +112,16 @@ export default function Notes() {
 
       <ToolNotes title="Where to find the inputs" columns>
         <Point>
-          The defaults are based on market data from November 12, 2026. Yields, CAPE, the real bond
-          yield and the equity premium move with markets, so update them before relying on the
-          result. Each field’s info button repeats its source.
+          The defaults are based on market data from November and December 2026. Yields, CAPE, the
+          real bond yield and the equity premium move with markets, so update them before relying on
+          the result. Each field’s info button repeats its source.
         </Point>
         <Point heading="Dividend yield and P/E.">
           Index ETF pages list both: iShares XIC (Canada), XTOT (US), XEF (international developed)
           and XEC (emerging). Their distribution yields are after the fund’s fee and, for XTOT, XEF
           and XEC, after foreign withholding tax paid inside the fund. Add both back: divide by
-          about 0.85 for withholding (15% on US dividends; rates vary by country), then add the fee.
+          about 0.85 for US and emerging-market funds and 0.9 for developed markets (rates vary by
+          country), then add the fee.
         </Point>
         <Point heading="CAPE.">
           <Source href="https://www.multpl.com/shiller-pe">multpl.com</Source> shows it daily, and{" "}
@@ -142,7 +143,9 @@ export default function Notes() {
         </Point>
         <Point heading="Buybacks and earnings growth.">
           S&P Dow Jones Indices reports S&P 500 buybacks quarterly. For growth, long-run real GDP
-          projections such as the IMF World Economic Outlook are a reasonable guide.
+          projections such as the IMF World Economic Outlook are a ceiling: part of GDP growth comes
+          from new companies that existing shareholders must pay to own, so the defaults sit at or
+          below it and count no net buybacks in Canada or developed markets.
         </Point>
         <Point heading="Fund costs and weights.">
           The fund’s fact sheet has the MER and regional split. Long-run returns: the{" "}

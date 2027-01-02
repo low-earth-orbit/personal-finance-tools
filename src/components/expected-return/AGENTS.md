@@ -11,7 +11,7 @@ Use one name per view in all user-facing text (labels, table, notes, presets, do
 - `Main.tsx` — state container, persists via `src/utils/expected-return/storage.ts` (`er_input`); computes on render; keeps the last valid inputs so an invalid edit pauses the result
 - `ExpectedReturnApp.tsx` — `"use client"` wrapper, lazy-loads Main (`ssr:false`)
 - `InputForm.tsx` — one accordion section per region, Canada first (weight, yields, growth, CAPE, target CAPE; aria-labels prefixed with the region), horizon & views (horizon, CAPE half-life, real yield, equity premium, history return), view weights (preset buttons from `WEIGHT_PRESETS`, each showing the result it gives with the current inputs; then the five fields, with a note on how the views overlap; editing a field makes the weights custom), costs & conversion
-- `Result.tsx` — headline (real, compound, after costs), view range, nominal/arithmetic figures, region × view table with CAPE path and net CAPE effect; likely range of outcomes (10th–90th percentile)
+- `Result.tsx` — headline (real, compound, after costs), view range, nominal/arithmetic figures, region × view table with CAPE path and net CAPE effect; likely range of outcomes (10th–90th percentile, market luck plus estimate error)
 - `Notes.tsx` — method summary and sources
 
 ## Engine (`src/utils/expected-return/`)

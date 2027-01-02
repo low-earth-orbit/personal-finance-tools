@@ -78,16 +78,16 @@ const REGION_HELP: Partial<Record<RegionKey, { description?: string; helper?: st
   },
   dividendYield: {
     helper:
-      "Trailing 12-month dividend yield of the region's index. Index ETF pages list it: iShares XIC (Canada), XTOT (US), XEF (international developed), XEC (emerging). Those yields are after the fund's fee and, for XTOT, XEF and XEC, after foreign withholding tax paid inside the fund, so add both back: divide by about 0.85 for withholding (15% on US dividends; rates vary by country), then add the fee. The withholding drag is counted separately under costs.",
+      "Trailing 12-month dividend yield of the region's index. Index ETF pages list it: iShares XIC (Canada), XTOT (US), XEF (international developed), XEC (emerging). Those yields are after the fund's fee and, for XTOT, XEF and XEC, after foreign withholding tax paid inside the fund, so add both back: divide by about 0.85 for US and emerging-market funds and 0.9 for developed markets (rates vary by country), then add the fee. The withholding drag is counted separately under costs.",
   },
   buybackYield: {
     helper:
-      "Share buybacks minus new shares issued, as a percent of market value. US: S&P Dow Jones Indices reports S&P 500 buybacks quarterly; take off about 1% for new shares (mostly stock-based pay). Few free sources elsewhere: roughly 0–1% in developed markets, and negative in emerging markets, where companies issue more shares than they buy back.",
+      "Share buybacks minus new shares issued, as a percent of market value. US: S&P Dow Jones Indices reports S&P 500 buybacks quarterly; take off about 1% for new shares (mostly stock-based pay). Few free sources elsewhere. If your growth input follows GDP, subtract new listings too: part of GDP growth comes from new companies that existing shareholders must pay to own. That is why the defaults are 0% in Canada and developed markets, and negative in emerging markets.",
   },
   earningsGrowth: {
     description: "Total earnings, after inflation, not per share.",
     helper:
-      "Use total earnings growth: buybacks already raise per-share growth and are counted in the buyback yield. Long-run real earnings growth has tracked real GDP growth or a little below it; the IMF World Economic Outlook has medium-term GDP projections by country.",
+      "Use total earnings growth: buybacks already raise per-share growth and are counted in the buyback yield. Stay at or a little below long-run real GDP growth, since part of it goes to new companies; the IMF World Economic Outlook has medium-term GDP projections by country.",
   },
   cape: {
     helper:
@@ -328,7 +328,7 @@ export default function InputForm({
                 {...field("withholding")}
                 suffix="%"
                 description="Lost in a TFSA or RRSP; mostly recoverable in a non-registered account."
-                labelHelperText="Foreign countries withhold tax on dividends paid to the Canadian funds inside VEQT. In a TFSA or RRSP that tax is lost. In a non-registered account the fund reports it on your T3 as foreign tax paid, and you can mostly recover it with the foreign tax credit. Withholding one level further down (a fund holding a US-listed ETF) is lost in every account."
+                labelHelperText="Foreign countries withhold tax on dividends paid to the Canadian funds inside VEQT. In a TFSA or RRSP that tax is lost. In a non-registered account the fund reports it on your T3 as foreign tax paid, and you can mostly recover it with the foreign tax credit. For VEQT the drag is about 0.12–0.17% a year. Withholding one level further down (a fund holding a US-listed ETF) is lost in every account."
               />
               <UserInputFormItem
                 {...field("inflation")}

@@ -99,6 +99,6 @@ export interface ExpectedReturnResult {
   nominalArithmetic: number;
   /** Lowest and highest single view after costs (real geometric). */
   range: { low: number; high: number };
-  /** 10th-90th percentile of the realized real compound return over the horizon. */
+  /** 10th-90th percentile of the realized real compound return, for market luck and estimate error. */
   outcomes: { low: number; high: number };
 }
